@@ -349,17 +349,27 @@ export function FloorPlanViewer({
 
   // 1. Map live sensor status to device objects
   const dangerDeviceIds = useMemo(() => {
-    return new Set(
-      sensors.filter((s) => s.latest_status === 'danger').map((s) => s.device_id)
-    );
+    const ids = new Set<string>();
+    sensors.filter((s) => s.latest_status === 'danger').forEach((s) => {
+      ids.add(s.device_id);
+      // Thêm ID cặp (temp↔mq2 cùng vị trí vật lý) để node trên sơ đồ đổi màu
+      // dù chỉ 1 trong 2 cảm biến báo danger
+      if (s.device_id.startsWith('mq2-')) ids.add(s.device_id.replace('mq2-', 'temp-'));
+      if (s.device_id.startsWith('temp-')) ids.add(s.device_id.replace('temp-', 'mq2-'));
+    });
+    return ids;
   }, [sensors]);
 
   const warningDeviceIds = useMemo(() => {
-    return new Set(
-      sensors
-        .filter((s) => s.latest_status === 'safe' && s.latest_value >= s.threshold * 0.8)
-        .map((s) => s.device_id)
-    );
+    const ids = new Set<string>();
+    sensors
+      .filter((s) => s.latest_status === 'safe' && s.latest_value >= s.threshold * 0.8)
+      .forEach((s) => {
+        ids.add(s.device_id);
+        if (s.device_id.startsWith('mq2-')) ids.add(s.device_id.replace('mq2-', 'temp-'));
+        if (s.device_id.startsWith('temp-')) ids.add(s.device_id.replace('temp-', 'mq2-'));
+      });
+    return ids;
   }, [sensors]);
 
   const sensorValues = useMemo(() => {

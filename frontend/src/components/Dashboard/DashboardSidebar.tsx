@@ -69,7 +69,7 @@ export function DashboardSidebar({ activeTab: propActiveTab, isDark, isOpen, onC
       {isOpen && (
         <div
           onClick={onClose}
-          className="fixed inset-0 z-40 bg-transparent transition-opacity duration-300"
+          className="fixed inset-0 z-40 bg-black/40 md:bg-transparent backdrop-blur-[2px] md:backdrop-blur-none transition-opacity duration-300"
         />
       )}
 
@@ -83,6 +83,7 @@ export function DashboardSidebar({ activeTab: propActiveTab, isDark, isOpen, onC
       )}
 
       <aside
+        onMouseLeave={() => isOpen && onClose()}
         className={`fixed bottom-0 top-0 left-0 z-50 flex w-64 flex-col border-r transition-transform duration-300 ease-in-out ${
           isOpen ? 'translate-x-0' : '-translate-x-full'
         } ${

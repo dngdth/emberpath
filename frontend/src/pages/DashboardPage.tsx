@@ -1,4 +1,5 @@
 import { useEffect, useState, useMemo } from 'react';
+import { useNavigate } from 'react-router-dom';
 import { floorsApi } from '../services/backend';
 import { useAuthStore } from '../store/authStore';
 import { useThemeStore } from '../store/themeStore';
@@ -23,6 +24,7 @@ import {
 } from 'lucide-react';
 
 export function DashboardPage() {
+  const navigate = useNavigate();
   const { user, logout } = useAuthStore();
   const { darkMode } = useThemeStore();
   const isDark = darkMode;
@@ -506,6 +508,7 @@ export function DashboardPage() {
                 dangerSensors={dangerSensors}
                 floors={floors}
                 onSelectDangerSensor={handleSelectDangerSensor}
+                onFullscreenClick={() => navigate('/monitoring')}
               />
             )}
           </div>

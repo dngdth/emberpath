@@ -1,7 +1,7 @@
 import { Fragment, useEffect, useMemo, useRef, useState } from 'react';
 import Konva from 'konva';
 import { Circle, Group, Layer, Line, Rect, Stage, Text } from 'react-konva';
-import { ZoomIn, ZoomOut, Maximize, RefreshCw, AlertTriangle, ShieldCheck, Lock, Unlock, MousePointer } from 'lucide-react';
+import { ZoomIn, ZoomOut, Maximize, RefreshCw, AlertTriangle, ShieldCheck, Lock, Unlock, MousePointer, Minimize } from 'lucide-react';
 import { FloorPlanObject, FloorItem, SafePathResult } from '../../types/editor';
 import { SensorDevice } from '../../types/sensor';
 import { getDefaultSize, isPointInPolygon } from '../../utils/geometryHelpers';
@@ -38,6 +38,8 @@ interface Props {
   dangerSensors: SensorDevice[];
   floors: FloorItem[];
   onSelectDangerSensor?: (sensor: SensorDevice) => void;
+  isFullscreen?: boolean;
+  onFullscreenClick?: () => void;
 }
 
 export function FloorPlanViewer({
@@ -54,12 +56,19 @@ export function FloorPlanViewer({
   dangerSensors,
   floors,
   onSelectDangerSensor,
+  isFullscreen = false,
+  onFullscreenClick,
 }: Props) {
   const w = canvasWidth ?? 1600;
   const h = canvasHeight ?? 1000;
 
   const stageRef = useRef<Konva.Stage | null>(null);
   const wrapperRef = useRef<HTMLDivElement | null>(null);
+
+  const isFullscreenRef = useRef(isFullscreen);
+  useEffect(() => {
+    isFullscreenRef.current = isFullscreen;
+  }, [isFullscreen]);
 
   const [scale, setScale] = useState(0.7);
   const [position, setPosition] = useState({ x: 50, y: 50 });
@@ -165,7 +174,7 @@ export function FloorPlanViewer({
       };
 
       const now = performance.now();
-      const throttleMs = 60; // Throttled to ~15fps during transition
+      const throttleMs = isFullscreenRef.current ? 350 : 60; // Throttled to pause renders during sliding transition
 
       if (now - lastRan >= throttleMs) {
         run();
@@ -197,36 +206,19 @@ export function FloorPlanViewer({
   // Center the view on objects
   const handleResetView = () => {
     if (objects.length === 0) return;
-    
-    // Find bounding box of objects
-    let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
-    objects.forEach(obj => {
-      if (obj.type === 'connector' || obj.type === 'label') return;
-      const oW = obj.width || 40;
-      const oH = obj.height || 40;
-      minX = Math.min(minX, obj.x);
-      minY = Math.min(minY, obj.y);
-      maxX = Math.max(maxX, obj.x + oW);
-      maxY = Math.max(maxY, obj.y + oH);
-    });
 
-    if (minX === Infinity) {
-      minX = 100; minY = 100; maxX = 900; maxY = 600;
-    }
-
-    const planWidth = maxX - minX;
-    const planHeight = maxY - minY;
-    
-    const newScale = Math.min(
-      (viewport.width - 100) / planWidth,
-      (viewport.height - 100) / planHeight,
-      1.5
+    // Fit canvas bounds exactly inside the viewport (with a small 24px safety margin)
+    const margin = 24;
+    let newScale = Math.min(
+      (viewport.width - margin) / w,
+      (viewport.height - margin) / h
     );
-    
-    setScale(Math.max(0.4, newScale));
+    newScale = Math.max(0.1, Math.min(4, newScale));
+
+    setScale(newScale);
     setPosition({
-      x: Math.round((viewport.width - planWidth * newScale) / 2 - minX * newScale),
-      y: Math.round((viewport.height - planHeight * newScale) / 2 - minY * newScale),
+      x: Math.round((viewport.width - w * newScale) / 2),
+      y: Math.round((viewport.height - h * newScale) / 2),
     });
   };
 
@@ -283,7 +275,7 @@ export function FloorPlanViewer({
   const handleZoom = (factor: number) => {
     const nextScale = Math.max(0.3, Math.min(3, scale * factor));
     const center = { x: viewport.width / 2, y: viewport.height / 2 };
-    
+
     const worldPoint = {
       x: (center.x - position.x) / scale,
       y: (center.y - position.y) / scale,
@@ -327,16 +319,16 @@ export function FloorPlanViewer({
     e.evt.preventDefault();
     const stage = stageRef.current;
     if (!stage) return;
-    
+
     const pointer = stage.getPointerPosition();
     if (!pointer) return;
 
     const scaleBy = 1.05;
     const oldScale = scale;
     const nextScale = e.evt.deltaY < 0 ? oldScale * scaleBy : oldScale / scaleBy;
-    
+
     const clampedScale = Math.max(0.3, Math.min(3, nextScale));
-    
+
     const mousePointTo = {
       x: (pointer.x - position.x) / oldScale,
       y: (pointer.y - position.y) / oldScale,
@@ -376,7 +368,7 @@ export function FloorPlanViewer({
   const dangerRooms = useMemo(() => {
     const rooms = new Set<string>();
     const dangerPositions: { x: number; y: number }[] = [];
-    
+
     objects.forEach((obj) => {
       if (obj.type === 'sensor' || obj.type === 'mq2' || obj.type === 'temp') {
         const hasDanger = Array.from(dangerDeviceIds).some((deviceId) =>
@@ -407,7 +399,7 @@ export function FloorPlanViewer({
           const ry = obj.y;
           const rw = obj.width || 240;
           const rh = obj.height || 140;
-          
+
           const hasDanger = dangerPositions.some(
             (p) => p.x >= rx && p.x <= rx + rw && p.y >= ry && p.y <= ry + rh
           );
@@ -417,7 +409,7 @@ export function FloorPlanViewer({
         }
       }
     });
-    
+
     return rooms;
   }, [objects, dangerDeviceIds]);
 
@@ -735,17 +727,18 @@ export function FloorPlanViewer({
       onClick={() => {
         if (!isFocused) setIsFocused(true);
       }}
-      className={`relative w-full h-[520px] overflow-hidden rounded-xl border shadow-soft transition-all duration-300 ${
-        isDark
-          ? 'bg-[#0F172A] border-slate-800'
-          : 'bg-slate-50 border-slate-200'
-      } ${
-        isFocused
+      className={`relative w-full overflow-hidden transition-all duration-300 ${isFullscreen
+          ? 'h-full rounded-none border-none'
+          : 'h-[520px] rounded-xl border shadow-soft'
+        } ${isDark
+          ? 'bg-[#0F172A]' + (isFullscreen ? '' : ' border-slate-800')
+          : 'bg-slate-50' + (isFullscreen ? '' : ' border-slate-200')
+        } ${isFocused
           ? isDark
             ? 'ring-[3px] ring-blue-500/40 border-blue-500 shadow-[0_0_25px_rgba(59,130,246,0.25)]'
             : 'ring-[3px] ring-blue-600/40 border-blue-600 shadow-[0_0_25px_rgba(37,99,235,0.25)]'
           : ''
-      }`}
+        }`}
       style={{ cursor: isPanning ? 'grabbing' : 'default' }}
       onMouseLeave={handleMouseUp}
     >
@@ -807,35 +800,35 @@ export function FloorPlanViewer({
             {hoveredSensorObj && hoveredSensorData && (() => {
               const isLinked = sensors.some((s) => s.device_id === hoveredSensorId);
               const isMq2 = hoveredSensorData.sensor_type === 'mq2';
-              
+
               const tooltipWidth = 190;
               const tooltipHeight = 96;
-              
+
               const strokeColor = !isLinked
                 ? (isDark ? '#475569' : '#cbd5e1')
                 : hoveredSensorData.latest_status === 'danger'
-                ? '#ef4444'
-                : hoveredSensorData.latest_value >= hoveredSensorData.threshold * 0.8
-                ? '#f59e0b'
-                : isDark
-                ? '#334155'
-                : '#cbd5e1';
+                  ? '#ef4444'
+                  : hoveredSensorData.latest_value >= hoveredSensorData.threshold * 0.8
+                    ? '#f59e0b'
+                    : isDark
+                      ? '#334155'
+                      : '#cbd5e1';
 
               const statusText = !isLinked
                 ? 'CHƯA LIÊN KẾT 📡'
                 : hoveredSensorData.latest_status === 'danger'
-                ? 'NGUY HIỂM 🚨'
-                : hoveredSensorData.latest_value >= hoveredSensorData.threshold * 0.8
-                ? 'CẢNH BÁO ⚠️'
-                : 'AN TOÀN ✅';
+                  ? 'NGUY HIỂM 🚨'
+                  : hoveredSensorData.latest_value >= hoveredSensorData.threshold * 0.8
+                    ? 'CẢNH BÁO ⚠️'
+                    : 'AN TOÀN ✅';
 
               const statusColor = !isLinked
                 ? (isDark ? '#94a3b8' : '#64748b')
                 : hoveredSensorData.latest_status === 'danger'
-                ? '#ef4444'
-                : hoveredSensorData.latest_value >= hoveredSensorData.threshold * 0.8
-                ? '#d97706'
-                : '#10b981';
+                  ? '#ef4444'
+                  : hoveredSensorData.latest_value >= hoveredSensorData.threshold * 0.8
+                    ? '#d97706'
+                    : '#10b981';
 
               const valueText = isLinked
                 ? `Chỉ số: ${hoveredSensorData.latest_value} ${hoveredSensorData.unit} / ${hoveredSensorData.threshold} ${hoveredSensorData.unit}`
@@ -844,12 +837,12 @@ export function FloorPlanViewer({
               const valueColor = !isLinked
                 ? (isDark ? '#94a3b8' : '#64748b')
                 : hoveredSensorData.latest_status === 'danger'
-                ? '#ef4444'
-                : hoveredSensorData.latest_value >= hoveredSensorData.threshold * 0.8
-                ? '#f59e0b'
-                : isDark
-                ? '#38bdf8'
-                : '#2563eb';
+                  ? '#ef4444'
+                  : hoveredSensorData.latest_value >= hoveredSensorData.threshold * 0.8
+                    ? '#f59e0b'
+                    : isDark
+                      ? '#38bdf8'
+                      : '#2563eb';
 
               return (
                 <Group
@@ -878,9 +871,8 @@ export function FloorPlanViewer({
                     fill={isDark ? '#f8fafc' : '#0f172a'}
                   />
                   <Text
-                    text={`${
-                      isMq2 ? '💨 Khói (MQ2)' : '🌡️ Nhiệt độ'
-                    } • ID: ${hoveredSensorData.device_id.slice(0, 8)}`}
+                    text={`${isMq2 ? '💨 Khói (MQ2)' : '🌡️ Nhiệt độ'
+                      } • ID: ${hoveredSensorData.device_id.slice(0, 8)}`}
                     x={10}
                     y={26}
                     fontSize={9}
@@ -926,59 +918,66 @@ export function FloorPlanViewer({
       <div className="absolute top-4 right-4 z-20 flex flex-col gap-2">
         <button
           onClick={() => setIsFocused(!isFocused)}
-          className={`p-2.5 rounded-xl border flex items-center justify-center transition-all ${
-            isFocused
+          className={`p-2.5 rounded-xl border flex items-center justify-center transition-all ${isFocused
               ? 'bg-blue-600 border-blue-500 hover:bg-blue-700 text-white shadow-md shadow-blue-500/25'
               : isDark
                 ? 'bg-[#1E293B] border-slate-700 hover:bg-slate-800 text-white'
                 : 'bg-white border-slate-200 hover:bg-slate-50 text-slate-800'
-          }`}
+            }`}
           title={isFocused ? 'Khóa Sơ đồ' : 'Tương tác Sơ đồ'}
         >
           {isFocused ? <Unlock size={16} /> : <Lock size={16} />}
         </button>
         <button
           onClick={() => handleZoom(1.2)}
-          className={`p-2.5 rounded-xl border flex items-center justify-center transition-all ${
-            isDark
+          className={`p-2.5 rounded-xl border flex items-center justify-center transition-all ${isDark
               ? 'bg-[#1E293B] border-slate-700 hover:bg-slate-800 text-white'
               : 'bg-white border-slate-200 hover:bg-slate-50 text-slate-800'
-          }`}
+            }`}
           title="Zoom In"
         >
           <ZoomIn size={16} />
         </button>
         <button
           onClick={() => handleZoom(0.83)}
-          className={`p-2.5 rounded-xl border flex items-center justify-center transition-all ${
-            isDark
+          className={`p-2.5 rounded-xl border flex items-center justify-center transition-all ${isDark
               ? 'bg-[#1E293B] border-slate-700 hover:bg-slate-800 text-white'
               : 'bg-white border-slate-200 hover:bg-slate-50 text-slate-800'
-          }`}
+            }`}
           title="Zoom Out"
         >
           <ZoomOut size={16} />
         </button>
         <button
           onClick={handleResetView}
-          className={`p-2.5 rounded-xl border flex items-center justify-center transition-all ${
-            isDark
+          className={`p-2.5 rounded-xl border flex items-center justify-center transition-all ${isDark
               ? 'bg-[#1E293B] border-slate-700 hover:bg-slate-800 text-white'
               : 'bg-white border-slate-200 hover:bg-slate-50 text-slate-800'
-          }`}
-          title="Fit View"
+            }`}
+          title="Căn chỉnh sơ đồ (Fit View)"
         >
-          <Maximize size={16} />
+          <RefreshCw size={16} />
         </button>
+        {onFullscreenClick && (
+          <button
+            onClick={onFullscreenClick}
+            className={`p-2.5 rounded-xl border flex items-center justify-center transition-all ${isDark
+                ? 'bg-[#1E293B] border-slate-700 hover:bg-slate-800 text-white'
+                : 'bg-white border-slate-200 hover:bg-slate-50 text-slate-800'
+              }`}
+            title={isFullscreen ? 'Thoát toàn màn hình' : 'Xem sơ đồ toàn màn hình'}
+          >
+            {isFullscreen ? <Minimize size={16} /> : <Maximize size={16} />}
+          </button>
+        )}
       </div>
 
       {/* Selected room helper or guides */}
       <div
-        className={`absolute bottom-4 left-4 z-20 px-4 py-2 rounded-xl text-xs border shadow-md flex flex-wrap items-center gap-2 transition-all duration-300 ${
-          isDark
+        className={`absolute bottom-4 left-4 z-20 px-4 py-2 rounded-xl text-xs border shadow-md flex flex-wrap items-center gap-2 transition-all duration-300 ${isDark
             ? 'bg-[#1E293B]/90 border-slate-800 text-slate-300 backdrop-blur-sm'
             : 'bg-white/95 border-slate-200 text-slate-600'
-        }`}
+          }`}
       >
         <span>
           {isFocused

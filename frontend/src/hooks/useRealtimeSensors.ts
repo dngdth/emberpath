@@ -18,6 +18,7 @@ export function useRealtimeSensors(selectedFloor?: number | null, search?: strin
   const [mq2, setMq2] = useState<SensorDevice[]>([]);
   const [temperature, setTemperature] = useState<SensorDevice[]>([]);
   const [dangerSensors, setDangerSensors] = useState<SensorDevice[]>([]);
+  const [allBuildingSensors, setAllBuildingSensors] = useState<SensorDevice[]>([]);
   const [loading, setLoading] = useState(true);
 
   const [wsStatus, setWsStatus] = useState<'connecting' | 'connected' | 'disconnected'>('disconnected');
@@ -46,6 +47,7 @@ export function useRealtimeSensors(selectedFloor?: number | null, search?: strin
     const allTempFiltered = allTempData;
     const danger = [...allMq2Filtered, ...allTempFiltered].filter(s => s.latest_status === 'danger');
     setDangerSensors(danger);
+    setAllBuildingSensors([...allMq2Filtered, ...allTempFiltered]);
   }
 
   // Fetch co loading - dung lan dau hoac khi doi bo loc
@@ -112,5 +114,5 @@ export function useRealtimeSensors(selectedFloor?: number | null, search?: strin
     };
   }, [filters]);
 
-  return { summary, mq2, temperature, dangerSensors, loading, wsStatus, refresh: fetchAll };
+  return { summary, mq2, temperature, dangerSensors, allBuildingSensors, loading, wsStatus, refresh: fetchAll };
 }

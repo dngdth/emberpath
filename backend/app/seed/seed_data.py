@@ -205,14 +205,19 @@ def _seed_gradient_demo(db: Session) -> None:
     # ---------------------------------------------------------------
     gd_floor1 = floors[0]
     gd_device_specs = [
-        (gd_floor1.id, "Node sảnh (Master)",   "temp-master", "Temp Master",   "temp", 50,  26.0, "C"),
-        (gd_floor1.id, "Node sảnh (Master)",   "mq2-master",  "MQ2 Master",    "mq2",  600, 0.0,  "raw"),
-        (gd_floor1.id, "Node phân nhánh (Sat1)","temp-sat-1",  "Temp Vệ tinh 1","temp", 50,  26.0, "C"),
-        (gd_floor1.id, "Node phân nhánh (Sat1)","mq2-sat-1",   "MQ2 Vệ tinh 1", "mq2",  600, 0.0,  "raw"),
-        (gd_floor1.id, "Nhánh an toàn (Sat2)",  "temp-sat-2",  "Temp Vệ tinh 2","temp", 50,  26.0, "C"),
-        (gd_floor1.id, "Nhánh an toàn (Sat2)",  "mq2-sat-2",   "MQ2 Vệ tinh 2", "mq2",  600, 0.0,  "raw"),
-        (gd_floor1.id, "Nhánh cháy (Sat3)",     "temp-sat-3",  "Temp Vệ tinh 3","temp", 50,  26.0, "C"),
-        (gd_floor1.id, "Nhánh cháy (Sat3)",     "mq2-sat-3",   "MQ2 Vệ tinh 3", "mq2",  600, 0.0,  "raw"),
+        (gd_floor1.id, "Node sảnh (Master)",    "temp-master", "Temp Master",   "temp", 50,  26.0, "C"),
+        (gd_floor1.id, "Node sảnh (Master)",    "mq2-master",  "MQ2 Master",    "mq2",  600, 0.0,  "raw"),
+        (gd_floor1.id, "Node phân nhánh (Sat1)", "temp-sat-1",  "Temp Vệ tinh 1","temp", 50,  26.0, "C"),
+        (gd_floor1.id, "Node phân nhánh (Sat1)", "mq2-sat-1",   "MQ2 Vệ tinh 1", "mq2",  600, 0.0,  "raw"),
+        (gd_floor1.id, "Nhánh an toàn (Sat2)",   "temp-sat-2",  "Temp Vệ tinh 2","temp", 50,  26.0, "C"),
+        (gd_floor1.id, "Nhánh an toàn (Sat2)",   "mq2-sat-2",   "MQ2 Vệ tinh 2", "mq2",  600, 0.0,  "raw"),
+        (gd_floor1.id, "Nhánh cháy (Sat3)",      "temp-sat-3",  "Temp Vệ tinh 3","temp", 50,  26.0, "C"),
+        (gd_floor1.id, "Nhánh cháy (Sat3)",      "mq2-sat-3",   "MQ2 Vệ tinh 3", "mq2",  600, 0.0,  "raw"),
+        # Sat4 và Sat5 — mở rộng topology 6 node
+        (gd_floor1.id, "Nhánh mở rộng (Sat4)",  "temp-sat-4",  "Temp Vệ tinh 4","temp", 50,  26.0, "C"),
+        (gd_floor1.id, "Nhánh mở rộng (Sat4)",  "mq2-sat-4",   "MQ2 Vệ tinh 4", "mq2",  600, 0.0,  "raw"),
+        (gd_floor1.id, "Nhánh mở rộng (Sat5)",  "temp-sat-5",  "Temp Vệ tinh 5","temp", 50,  26.0, "C"),
+        (gd_floor1.id, "Nhánh mở rộng (Sat5)",  "mq2-sat-5",   "MQ2 Vệ tinh 5", "mq2",  600, 0.0,  "raw"),
     ]
     now = datetime.utcnow()
     for floor_id, room_name, device_id, name, sensor_type, threshold, latest_value, unit in gd_device_specs:
@@ -243,23 +248,28 @@ def _seed_gradient_demo(db: Session) -> None:
         ]
 
     # Tầng 1: ID node = device_id ESP32 → node tự đổi màu đỏ/xanh theo realtime
-    # Master ở sảnh vào, Sat1 ở ngã tư, Sat2 nhánh an toàn, Sat3 nhánh cháy
-    f1_entry   = make_obj("temp-master", "sensor", 120, 310, width=54, height=54, name="Node sảnh tầng 1")
-    f1_junction= make_obj("temp-sat-1",  "sensor", 350, 310, width=54, height=54, name="Node phân nhánh")
-    f1_safe    = make_obj("temp-sat-2",  "sensor", 590, 175, width=54, height=54, name="Nhánh an toàn")
-    f1_danger  = make_obj("temp-sat-3",  "sensor", 590, 430, width=54, height=54, name="Nhánh có cháy")
-    f1_stairs  = make_obj("f1-stairs-a", "stairs", 850, 310, width=92, height=76, name="Cầu thang A")
-    f1_exit    = make_obj("f1-exit",     "exit",   900, 155, width=105, height=48, name="LỐI THOÁT")
+    # Topology 6 node: Master → Sat1(junction) → Sat2(an toàn) → Sat4(cuối)
+    #                                            → Sat3(cháy)   → Sat5(cuối)
+    f1_entry   = make_obj("temp-master", "sensor",  95, 305, width=54, height=54, name="Node sảnh tầng 1")
+    f1_junction= make_obj("temp-sat-1",  "sensor", 290, 305, width=54, height=54, name="Node phân nhánh")
+    f1_safe    = make_obj("temp-sat-2",  "sensor", 490, 175, width=54, height=54, name="Nhánh an toàn")
+    f1_danger  = make_obj("temp-sat-3",  "sensor", 490, 430, width=54, height=54, name="Nhánh có cháy")
+    f1_sat4    = make_obj("temp-sat-4",  "sensor", 700, 175, width=54, height=54, name="Vệ tinh 4")
+    f1_sat5    = make_obj("temp-sat-5",  "sensor", 700, 430, width=54, height=54, name="Vệ tinh 5")
+    f1_stairs  = make_obj("f1-stairs-a", "stairs", 880, 305, width=92, height=76, name="Cầu thang A")
+    f1_exit    = make_obj("f1-exit",     "exit",   870, 100, width=105, height=48, name="LỐI THOÁT")
 
     floor1_objects = [
         *base_objects(1),
-        f1_entry, f1_junction, f1_safe, f1_danger, f1_stairs, f1_exit,
-        make_wire("f1-wire-entry-junction",   f1_entry,   f1_junction),
-        make_wire("f1-wire-stairs-junction",  f1_stairs,  f1_junction),
-        make_wire("f1-wire-junction-safe",    f1_junction, f1_safe),
-        make_wire("f1-wire-safe-exit",        f1_safe,    f1_exit),
-        make_wire("f1-wire-junction-danger",  f1_junction, f1_danger),
-        make_wire("f1-wire-danger-exit",      f1_danger,  f1_exit),
+        f1_entry, f1_junction, f1_safe, f1_danger, f1_sat4, f1_sat5, f1_stairs, f1_exit,
+        make_wire("f1-wire-entry-junction",  f1_entry,   f1_junction),
+        make_wire("f1-wire-stairs-junction", f1_stairs,  f1_junction),
+        make_wire("f1-wire-junction-safe",   f1_junction, f1_safe),
+        make_wire("f1-wire-junction-danger", f1_junction, f1_danger),
+        make_wire("f1-wire-safe-sat4",       f1_safe,    f1_sat4),
+        make_wire("f1-wire-danger-sat5",     f1_danger,  f1_sat5),
+        make_wire("f1-wire-sat4-exit",       f1_sat4,    f1_exit),
+        make_wire("f1-wire-sat5-exit",       f1_sat5,    f1_exit),
     ]
 
     all_objects = [floor1_objects]
@@ -347,6 +357,46 @@ def _seed_gradient_new(db: Session) -> None:
                     canvas_height=p_data.get("canvas_height", 650),
                     version=p_data.get("version", 1)
                 )
+    db.commit()
+
+    # Thêm sensor devices cùng device_id với ESP32 thực
+    # → backend ingest sẽ cập nhật GRADIENT-NEW khi ESP32 gửi data
+    gd_new_floor = db.scalar(
+        select(Floor).where(Floor.building_id == building.id).order_by(Floor.order_index)
+    )
+    gd_new_specs = [
+        ("Node Master", "temp-master", "Temp Master",   "temp", 50,  26.0, "C"),
+        ("Node Master", "mq2-master",  "MQ2 Master",    "mq2",  600, 0.0,  "raw"),
+        ("Vệ tinh 1",  "temp-sat-1",  "Temp Vệ tinh 1","temp", 50,  26.0, "C"),
+        ("Vệ tinh 1",  "mq2-sat-1",   "MQ2 Vệ tinh 1", "mq2",  600, 0.0,  "raw"),
+        ("Vệ tinh 2",  "temp-sat-2",  "Temp Vệ tinh 2","temp", 50,  26.0, "C"),
+        ("Vệ tinh 2",  "mq2-sat-2",   "MQ2 Vệ tinh 2", "mq2",  600, 0.0,  "raw"),
+        ("Vệ tinh 3",  "temp-sat-3",  "Temp Vệ tinh 3","temp", 50,  26.0, "C"),
+        ("Vệ tinh 3",  "mq2-sat-3",   "MQ2 Vệ tinh 3", "mq2",  600, 0.0,  "raw"),
+        ("Vệ tinh 4",  "temp-sat-4",  "Temp Vệ tinh 4","temp", 50,  26.0, "C"),
+        ("Vệ tinh 4",  "mq2-sat-4",   "MQ2 Vệ tinh 4", "mq2",  600, 0.0,  "raw"),
+        ("Vệ tinh 5",  "temp-sat-5",  "Temp Vệ tinh 5","temp", 50,  26.0, "C"),
+        ("Vệ tinh 5",  "mq2-sat-5",   "MQ2 Vệ tinh 5", "mq2",  600, 0.0,  "raw"),
+    ]
+    now = datetime.utcnow()
+    for room_name, device_id, name, sensor_type, threshold, latest_value, unit in gd_new_specs:
+        status = evaluate_sensor_status(sensor_type, latest_value, threshold)
+        gd_dev = SensorDevice(
+            building_id=building.id,
+            floor_id=gd_new_floor.id if gd_new_floor else None,
+            room_name=room_name,
+            device_id=device_id,
+            name=name,
+            sensor_type=sensor_type,
+            threshold=threshold,
+            latest_value=latest_value,
+            latest_status=status,
+            unit=unit,
+            last_seen_at=now,
+        )
+        db.add(gd_dev)
+        db.flush()
+        db.add(SensorReading(device_id=gd_dev.id, value=latest_value, status=status, unit=unit, created_at=now))
     db.commit()
 
 

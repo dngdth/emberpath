@@ -794,9 +794,9 @@
             "shapeType": "rect"
           },
           {
-            "id": "sensor-6786b3aa-968c-4c47-9a3b-77c39d51e0bd",
+            "id": "temp-sat-1",
             "type": "sensor",
-            "name": "Cảm biến",
+            "name": "Vệ tinh 1",
             "x": 504.0,
             "y": 192.0,
             "width": 28.357883047815495,
@@ -808,9 +808,9 @@
             "shapeType": "rect"
           },
           {
-            "id": "sensor-3a27269a-692d-4de6-b185-e1a4b7ac43f0",
+            "id": "temp-sat-3",
             "type": "sensor",
-            "name": "Cảm biến",
+            "name": "Vệ tinh 3",
             "x": 696.0,
             "y": 408.0,
             "width": 36.0,
@@ -822,9 +822,9 @@
             "shapeType": "rect"
           },
           {
-            "id": "sensor-7bed99ec-01ed-45ff-a2e0-5a65b4beb13c",
+            "id": "temp-sat-2",
             "type": "sensor",
-            "name": "Cảm biến",
+            "name": "Vệ tinh 2",
             "x": 384.0,
             "y": 360.0,
             "width": 36.0,
@@ -836,9 +836,9 @@
             "shapeType": "rect"
           },
           {
-            "id": "sensor-821a8648-5e80-4723-aeda-756d9df347ef",
+            "id": "temp-sat-5",
             "type": "sensor",
-            "name": "Cảm biến",
+            "name": "Vệ tinh 5",
             "x": 384.0,
             "y": 720.0,
             "width": 36.0,
@@ -864,9 +864,9 @@
             "shapeType": "rect"
           },
           {
-            "id": "sensor-16c4c082-ca6a-466b-a0f5-fdf863cf35a5",
+            "id": "temp-sat-4",
             "type": "sensor",
-            "name": "Cảm biến",
+            "name": "Vệ tinh 4",
             "x": 960.0,
             "y": 528.0,
             "width": 36.0,
@@ -889,8 +889,8 @@
             "fontSize": 14,
             "locked": false,
             "visible": true,
-            "fromNodeId": "sensor-7bed99ec-01ed-45ff-a2e0-5a65b4beb13c",
-            "toNodeId": "sensor-821a8648-5e80-4723-aeda-756d9df347ef",
+            "fromNodeId": "temp-sat-2",
+            "toNodeId": "temp-sat-5",
             "shapeType": "polygon",
             "points": [
               0.0,
@@ -911,7 +911,7 @@
             "fontSize": 14,
             "locked": false,
             "visible": true,
-            "fromNodeId": "sensor-821a8648-5e80-4723-aeda-756d9df347ef",
+            "fromNodeId": "temp-sat-5",
             "toNodeId": "sensor-c3f34123-f341-471b-89ab-2c8d2de36c0b",
             "shapeType": "polygon",
             "points": [
@@ -947,9 +947,9 @@
             ]
           },
           {
-            "id": "sensor-022000bd-7fd1-4100-b5c7-97d453a6b42d",
+            "id": "temp-master",
             "type": "sensor",
-            "name": "Cảm biến",
+            "name": "Node Master",
             "x": 360.0,
             "y": 264.0,
             "width": 36.0,
@@ -972,7 +972,7 @@
             "fontSize": 14,
             "locked": false,
             "visible": true,
-            "toNodeId": "sensor-022000bd-7fd1-4100-b5c7-97d453a6b42d",
+            "toNodeId": "temp-master",
             "shapeType": "polygon",
             "points": [
               0.0,
@@ -993,8 +993,8 @@
             "fontSize": 14,
             "locked": false,
             "visible": true,
-            "fromNodeId": "sensor-022000bd-7fd1-4100-b5c7-97d453a6b42d",
-            "toNodeId": "sensor-6786b3aa-968c-4c47-9a3b-77c39d51e0bd",
+            "fromNodeId": "temp-master",
+            "toNodeId": "temp-sat-1",
             "shapeType": "polygon",
             "points": [
               0.0,
@@ -1015,8 +1015,8 @@
             "fontSize": 14,
             "locked": false,
             "visible": true,
-            "fromNodeId": "sensor-6786b3aa-968c-4c47-9a3b-77c39d51e0bd",
-            "toNodeId": "sensor-3a27269a-692d-4de6-b185-e1a4b7ac43f0",
+            "fromNodeId": "temp-sat-1",
+            "toNodeId": "temp-sat-3",
             "shapeType": "polygon",
             "points": [
               0.0,
@@ -1043,8 +1043,8 @@
             "fontSize": 14,
             "locked": false,
             "visible": true,
-            "fromNodeId": "sensor-3a27269a-692d-4de6-b185-e1a4b7ac43f0",
-            "toNodeId": "sensor-16c4c082-ca6a-466b-a0f5-fdf863cf35a5",
+            "fromNodeId": "temp-sat-3",
+            "toNodeId": "temp-sat-4",
             "shapeType": "polygon",
             "points": [
               0.0,
@@ -1067,7 +1067,7 @@
             "fontSize": 14,
             "locked": false,
             "visible": true,
-            "fromNodeId": "sensor-16c4c082-ca6a-466b-a0f5-fdf863cf35a5",
+            "fromNodeId": "temp-sat-4",
             "shapeType": "polygon",
             "points": [
               0.0,
@@ -1088,7 +1088,7 @@
             "fontSize": 14,
             "locked": false,
             "visible": true,
-            "fromNodeId": "sensor-3a27269a-692d-4de6-b185-e1a4b7ac43f0",
+            "fromNodeId": "temp-sat-3",
             "toNodeId": "sensor-c3f34123-f341-471b-89ab-2c8d2de36c0b",
             "shapeType": "polygon",
             "points": [

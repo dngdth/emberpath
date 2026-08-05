@@ -7,6 +7,7 @@ import { FloorEditorPage } from '../pages/FloorEditorPage';
 import { LandingPage } from '../pages/LandingPage';
 import { HistoryPage } from '../pages/HistoryPage';
 import { AdminPage } from '../pages/AdminPage';
+import { MonitoringPage } from '../pages/MonitoringPage';
 
 function ProtectedRoute({ children, adminOnly }: { children: JSX.Element; adminOnly?: boolean }) {
   const { token, user } = useAuthStore();
@@ -31,6 +32,7 @@ export function AppRouter() {
       <Route path="/login" element={<LoginPage />} />
       <Route path="/register" element={<RegisterPage />} />
       <Route path="/dashboard" element={<ProtectedRoute><DashboardPage /></ProtectedRoute>} />
+      <Route path="/monitoring" element={<ProtectedRoute><MonitoringPage /></ProtectedRoute>} />
       <Route path="/history" element={<ProtectedRoute><HistoryPage /></ProtectedRoute>} />
       <Route path="/editor" element={<ProtectedRoute adminOnly><FloorEditorPage /></ProtectedRoute>} />
       <Route path="/admin" element={<SuperAdminRoute><AdminPage /></SuperAdminRoute>} />

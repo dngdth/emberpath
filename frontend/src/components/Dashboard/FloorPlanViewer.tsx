@@ -1,7 +1,7 @@
 import { Fragment, useEffect, useMemo, useRef, useState } from 'react';
 import Konva from 'konva';
 import { Circle, Group, Layer, Line, Rect, Stage, Text } from 'react-konva';
-import { ZoomIn, ZoomOut, Maximize, RefreshCw, AlertTriangle, ShieldCheck, Lock, Unlock, MousePointer } from 'lucide-react';
+import { ZoomIn, ZoomOut, Maximize, RefreshCw, AlertTriangle, ShieldCheck, Lock, Unlock, MousePointer, Minimize } from 'lucide-react';
 import { FloorPlanObject, FloorItem, SafePathResult } from '../../types/editor';
 import { SensorDevice } from '../../types/sensor';
 import { getDefaultSize, isPointInPolygon } from '../../utils/geometryHelpers';
@@ -38,6 +38,8 @@ interface Props {
   dangerSensors: SensorDevice[];
   floors: FloorItem[];
   onSelectDangerSensor?: (sensor: SensorDevice) => void;
+  isFullscreen?: boolean;
+  onFullscreenClick?: () => void;
 }
 
 export function FloorPlanViewer({
@@ -54,12 +56,19 @@ export function FloorPlanViewer({
   dangerSensors,
   floors,
   onSelectDangerSensor,
+  isFullscreen = false,
+  onFullscreenClick,
 }: Props) {
   const w = canvasWidth ?? 1600;
   const h = canvasHeight ?? 1000;
 
   const stageRef = useRef<Konva.Stage | null>(null);
   const wrapperRef = useRef<HTMLDivElement | null>(null);
+
+  const isFullscreenRef = useRef(isFullscreen);
+  useEffect(() => {
+    isFullscreenRef.current = isFullscreen;
+  }, [isFullscreen]);
 
   const [scale, setScale] = useState(0.7);
   const [position, setPosition] = useState({ x: 50, y: 50 });
@@ -165,7 +174,7 @@ export function FloorPlanViewer({
       };
 
       const now = performance.now();
-      const throttleMs = 60; // Throttled to ~15fps during transition
+      const throttleMs = isFullscreenRef.current ? 350 : 60; // Throttled to pause renders during sliding transition
 
       if (now - lastRan >= throttleMs) {
         run();
@@ -225,8 +234,8 @@ export function FloorPlanViewer({
 
     setScale(Math.max(0.4, newScale));
     setPosition({
-      x: Math.round((viewport.width - planWidth * newScale) / 2 - minX * newScale),
-      y: Math.round((viewport.height - planHeight * newScale) / 2 - minY * newScale),
+      x: Math.round((viewport.width - w * newScale) / 2),
+      y: Math.round((viewport.height - h * newScale) / 2),
     });
   };
 
@@ -753,9 +762,11 @@ export function FloorPlanViewer({
       onClick={() => {
         if (!isFocused) setIsFocused(true);
       }}
+
       className={`relative w-full h-[520px] overflow-hidden rounded-xl border shadow-soft transition-all duration-300 ${isDark
           ? 'bg-[#0F172A] border-slate-800'
           : 'bg-slate-50 border-slate-200'
+
         } ${isFocused
           ? isDark
             ? 'ring-[3px] ring-blue-500/40 border-blue-500 shadow-[0_0_25px_rgba(59,130,246,0.25)]'
@@ -977,10 +988,24 @@ export function FloorPlanViewer({
               ? 'bg-[#1E293B] border-slate-700 hover:bg-slate-800 text-white'
               : 'bg-white border-slate-200 hover:bg-slate-50 text-slate-800'
             }`}
+
           title="Fit View"
+
         >
-          <Maximize size={16} />
+          <RefreshCw size={16} />
         </button>
+        {onFullscreenClick && (
+          <button
+            onClick={onFullscreenClick}
+            className={`p-2.5 rounded-xl border flex items-center justify-center transition-all ${isDark
+                ? 'bg-[#1E293B] border-slate-700 hover:bg-slate-800 text-white'
+                : 'bg-white border-slate-200 hover:bg-slate-50 text-slate-800'
+              }`}
+            title={isFullscreen ? 'Thoát toàn màn hình' : 'Xem sơ đồ toàn màn hình'}
+          >
+            {isFullscreen ? <Minimize size={16} /> : <Maximize size={16} />}
+          </button>
+        )}
       </div>
 
       {/* Selected room helper or guides */}

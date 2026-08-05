@@ -1,10 +1,18 @@
+from __future__ import annotations
 import sys
 import os
 import random
 from datetime import datetime, timedelta
+from typing import Optional
 
-# Add backend folder to python path so we can import app modules
-sys.path.append(os.path.abspath(os.path.join(os.path.dirname(__file__), '..', '..')))
+# Add backend folder and .venv site-packages to python path
+backend_dir = os.path.abspath(os.path.join(os.path.dirname(__file__), '..', '..'))
+if backend_dir not in sys.path:
+    sys.path.insert(0, backend_dir)
+
+venv_site_packages = os.path.join(backend_dir, '.venv', 'Lib', 'site-packages')
+if os.path.exists(venv_site_packages) and venv_site_packages not in sys.path:
+    sys.path.insert(0, venv_site_packages)
 
 from sqlalchemy.orm import Session
 from app.db.session import SessionLocal
@@ -14,7 +22,7 @@ from app.models.plan import PlanObject
 from app.models.sensor import SensorDevice, SensorReading
 from app.utils.status import evaluate_sensor_status
 
-def seed_history(db: Session | None = None):
+def seed_history(db: Optional[Session] = None):
     should_close = False
     if db is None:
         db = SessionLocal()
@@ -22,12 +30,12 @@ def seed_history(db: Session | None = None):
     try:
         now = datetime.utcnow()
         
-        # 1. Check if Gradient Demo Tower exists and seed devices for its drawn plan objects
-        gradient_building = db.query(Building).filter(Building.code == "GRADIENT-DEMO").first()
-        if gradient_building:
-            print("Found Gradient Demo Tower. Seeding devices from its plan objects...")
+        # 1. Check if Gradient Demo / New Towers exist and seed devices for drawn plan objects
+        gradient_buildings = db.query(Building).filter(Building.code.like("GRADIENT-%")).all()
+        for g_bldg in gradient_buildings:
+            print(f"Found building {g_bldg.name} ({g_bldg.code}). Seeding devices from its plan objects...")
             plan_objects = db.query(PlanObject).filter(
-                PlanObject.building_id == gradient_building.id,
+                PlanObject.building_id == g_bldg.id,
                 PlanObject.type.in_(["sensor", "mq2", "temp"])
             ).all()
             
@@ -37,9 +45,9 @@ def seed_history(db: Session | None = None):
                 
                 # temp device
                 temp_id = f"temp-{p.object_id}"
-                if not db.query(SensorDevice).filter(SensorDevice.device_id == temp_id).first():
+                if not db.query(SensorDevice).filter(SensorDevice.device_id == temp_id, SensorDevice.building_id == g_bldg.id).first():
                     db.add(SensorDevice(
-                        building_id=gradient_building.id,
+                        building_id=g_bldg.id,
                         floor_id=p.floor_id,
                         room_name=clean_name,
                         device_id=temp_id,
@@ -55,9 +63,9 @@ def seed_history(db: Session | None = None):
                 
                 # mq2 device
                 mq2_id = f"mq2-{p.object_id}"
-                if not db.query(SensorDevice).filter(SensorDevice.device_id == mq2_id).first():
+                if not db.query(SensorDevice).filter(SensorDevice.device_id == mq2_id, SensorDevice.building_id == g_bldg.id).first():
                     db.add(SensorDevice(
-                        building_id=gradient_building.id,
+                        building_id=g_bldg.id,
                         floor_id=p.floor_id,
                         room_name=clean_name,
                         device_id=mq2_id,
@@ -72,7 +80,7 @@ def seed_history(db: Session | None = None):
                     devices_added += 1
             
             db.commit()
-            print(f"Added {devices_added} new SensorDevice records for Gradient Demo Tower!")
+            print(f"Added {devices_added} new SensorDevice records for {g_bldg.name}!")
 
         # 2. Get all devices in database to seed history
         devices = db.query(SensorDevice).all()
@@ -110,42 +118,62 @@ def seed_history(db: Session | None = None):
                 if device.sensor_type == 'temp':
                     noise = random.uniform(-0.4, 0.4)
                     val = base_val + noise
-                    # Temperature spike 1: around t=3h ago (i between 10 and 14)
-                    if 10 <= i <= 14 and ("master" in device.device_id or "sat-1" in device.device_id or "f1-entry" in device.device_id or "f1-danger" in device.device_id):
-                        val += 26.0 * (1.0 - abs(i - 12) / 2.0)
-                    # Temperature spike 2: around t=12h ago (i between 45 and 50)
-                    if 45 <= i <= 50 and ("sat-2" in device.device_id or "f2-upper" in device.device_id):
-                        val += 27.0 * (1.0 - abs(i - 48) / 2.5)
+                    # Fire Scenario 1: t=1.5h ago -> Node Sat 1 / f1-junction
+                    if 87 <= i <= 91 and ("sat-1" in device.device_id or "junction" in device.device_id):
+                        val += 35.0 * (1.0 - abs(i - 89) / 2.0)
+
+                    # Fire Scenario 2: t=4h ago -> Node Sat 2 / f1-safe
+                    if 76 <= i <= 80 and ("sat-2" in device.device_id or "f1-safe" in device.device_id):
+                        val += 38.0 * (1.0 - abs(i - 78) / 2.0)
+
+                    # Fire Scenario 3: t=7.5h ago -> Node Sat 4 / f2-upper / office
+                    if 62 <= i <= 66 and ("sat-4" in device.device_id or "upper" in device.device_id or "office" in device.device_id):
+                        val += 33.0 * (1.0 - abs(i - 64) / 2.0)
+
+                    # Fire Scenario 4: t=12h ago -> Node Sat 5 / f2-lower / meeting
+                    if 44 <= i <= 48 and ("sat-5" in device.device_id or "lower" in device.device_id or "meeting" in device.device_id):
+                        val += 40.0 * (1.0 - abs(i - 46) / 2.0)
+
+                    # Fire Scenario 5: t=16.5h ago -> Node Master / f1-entry
+                    if 26 <= i <= 30 and ("master" in device.device_id or "entry" in device.device_id):
+                        val += 45.0 * (1.0 - abs(i - 28) / 2.0)
+
+                    # Fire Scenario 6: t=21h ago -> Node Sat 3 / f3-merge / security
+                    if 8 <= i <= 12 and ("sat-3" in device.device_id or "merge" in device.device_id or "security" in device.device_id):
+                        val += 36.0 * (1.0 - abs(i - 10) / 2.0)
 
                 elif device.sensor_type == 'mq2':
                     noise = random.uniform(-8.0, 8.0)
                     val = base_val + noise
-                    # Smoke spike 1: around t=3h ago
-                    if 10 <= i <= 14 and ("master" in device.device_id or "sat-1" in device.device_id or "f1-entry" in device.device_id or "f1-danger" in device.device_id):
-                        val += 460.0 * (1.0 - abs(i - 12) / 2.0)
-                    # Smoke spike 2: around t=12h ago
-                    if 45 <= i <= 50 and ("sat-2" in device.device_id or "f2-upper" in device.device_id):
-                        val += 480.0 * (1.0 - abs(i - 48) / 2.5)
+                    # Fire Scenario 1: t=1.5h ago -> Node Sat 1 / f1-junction
+                    if 87 <= i <= 91 and ("sat-1" in device.device_id or "junction" in device.device_id):
+                        val += 580.0 * (1.0 - abs(i - 89) / 2.0)
+
+                    # Fire Scenario 2: t=4h ago -> Node Sat 2 / f1-safe
+                    if 76 <= i <= 80 and ("sat-2" in device.device_id or "f1-safe" in device.device_id):
+                        val += 620.0 * (1.0 - abs(i - 78) / 2.0)
+
+                    # Fire Scenario 3: t=7.5h ago -> Node Sat 4 / f2-upper / office
+                    if 62 <= i <= 66 and ("sat-4" in device.device_id or "upper" in device.device_id or "office" in device.device_id):
+                        val += 540.0 * (1.0 - abs(i - 64) / 2.0)
+
+                    # Fire Scenario 4: t=12h ago -> Node Sat 5 / f2-lower / meeting
+                    if 44 <= i <= 48 and ("sat-5" in device.device_id or "lower" in device.device_id or "meeting" in device.device_id):
+                        val += 680.0 * (1.0 - abs(i - 46) / 2.0)
+
+                    # Fire Scenario 5: t=16.5h ago -> Node Master / f1-entry
+                    if 26 <= i <= 30 and ("master" in device.device_id or "entry" in device.device_id):
+                        val += 750.0 * (1.0 - abs(i - 28) / 2.0)
+
+                    # Fire Scenario 6: t=21h ago -> Node Sat 3 / f3-merge / security
+                    if 8 <= i <= 12 and ("sat-3" in device.device_id or "merge" in device.device_id or "security" in device.device_id):
+                        val += 610.0 * (1.0 - abs(i - 10) / 2.0)
 
                 val = round(val, 1) if device.sensor_type == 'temp' else int(val)
                 status = evaluate_sensor_status(device.sensor_type, val, device.threshold)
 
-                # Check Deadband logging criteria:
-                # 1. First sample
-                # 2. Status change (safe -> danger / danger -> safe)
-                # 3. Value delta (temp >= 1.0 C, mq2 >= 30 ppm)
-                # 4. Heartbeat timeout (>= 10 mins = 600s)
-                should_log = False
-                if last_logged_val is None or last_logged_status != status:
-                    should_log = True
-                else:
-                    delta = abs(val - last_logged_val)
-                    if device.sensor_type == 'temp' and delta >= 1.0:
-                        should_log = True
-                    elif device.sensor_type == 'mq2' and delta >= 30.0:
-                        should_log = True
-                    elif last_logged_time and (timestamp - last_logged_time).total_seconds() >= 600:
-                        should_log = True
+                # CHỈ GHI NHẬN KHI CÓ DẤU HIỆU CHÁY / DANGER
+                should_log = (status == 'danger')
 
                 if should_log:
                     db.add(SensorReading(
@@ -156,9 +184,6 @@ def seed_history(db: Session | None = None):
                         created_at=timestamp
                     ))
                     readings_count += 1
-                    last_logged_val = val
-                    last_logged_status = status
-                    last_logged_time = timestamp
 
                 # Update current device state on latest step
                 if step == total_steps:

@@ -207,15 +207,32 @@ export function FloorPlanViewer({
   const handleResetView = () => {
     if (objects.length === 0) return;
 
-    // Fit canvas bounds exactly inside the viewport (with a small 24px safety margin)
-    const margin = 24;
-    let newScale = Math.min(
-      (viewport.width - margin) / w,
-      (viewport.height - margin) / h
-    );
-    newScale = Math.max(0.1, Math.min(4, newScale));
+    // Find bounding box of objects
+    let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
+    objects.forEach(obj => {
+      if (obj.type === 'connector' || obj.type === 'label') return;
+      const oW = obj.width || 40;
+      const oH = obj.height || 40;
+      minX = Math.min(minX, obj.x);
+      minY = Math.min(minY, obj.y);
+      maxX = Math.max(maxX, obj.x + oW);
+      maxY = Math.max(maxY, obj.y + oH);
+    });
 
-    setScale(newScale);
+    if (minX === Infinity) {
+      minX = 100; minY = 100; maxX = 900; maxY = 600;
+    }
+
+    const planWidth = maxX - minX;
+    const planHeight = maxY - minY;
+
+    const newScale = Math.min(
+      (viewport.width - 100) / planWidth,
+      (viewport.height - 100) / planHeight,
+      1.5
+    );
+
+    setScale(Math.max(0.4, newScale));
     setPosition({
       x: Math.round((viewport.width - w * newScale) / 2),
       y: Math.round((viewport.height - h * newScale) / 2),
@@ -343,17 +360,27 @@ export function FloorPlanViewer({
 
   // 1. Map live sensor status to device objects
   const dangerDeviceIds = useMemo(() => {
-    return new Set(
-      sensors.filter((s) => s.latest_status === 'danger').map((s) => s.device_id)
-    );
+    const ids = new Set<string>();
+    sensors.filter((s) => s.latest_status === 'danger').forEach((s) => {
+      ids.add(s.device_id);
+      // Thêm ID cặp (temp↔mq2 cùng vị trí vật lý) để node trên sơ đồ đổi màu
+      // dù chỉ 1 trong 2 cảm biến báo danger
+      if (s.device_id.startsWith('mq2-')) ids.add(s.device_id.replace('mq2-', 'temp-'));
+      if (s.device_id.startsWith('temp-')) ids.add(s.device_id.replace('temp-', 'mq2-'));
+    });
+    return ids;
   }, [sensors]);
 
   const warningDeviceIds = useMemo(() => {
-    return new Set(
-      sensors
-        .filter((s) => s.latest_status === 'safe' && s.latest_value >= s.threshold * 0.8)
-        .map((s) => s.device_id)
-    );
+    const ids = new Set<string>();
+    sensors
+      .filter((s) => s.latest_status === 'safe' && s.latest_value >= s.threshold * 0.8)
+      .forEach((s) => {
+        ids.add(s.device_id);
+        if (s.device_id.startsWith('mq2-')) ids.add(s.device_id.replace('mq2-', 'temp-'));
+        if (s.device_id.startsWith('temp-')) ids.add(s.device_id.replace('temp-', 'mq2-'));
+      });
+    return ids;
   }, [sensors]);
 
   const sensorValues = useMemo(() => {
@@ -605,6 +632,14 @@ export function FloorPlanViewer({
 
     if (obj.type === 'led_wire') {
       const wireDirection = activeWireDirections.get(obj.id);
+      const isConnectedToDanger =
+        (obj.fromNodeId && dangerDeviceIds.has(obj.fromNodeId)) ||
+        (obj.toNodeId && dangerDeviceIds.has(obj.toNodeId)) ||
+        (obj.fromNodeId && Array.from(dangerDeviceIds).some((dId) => sensorDeviceMatchesNode(dId, obj.fromNodeId!))) ||
+        (obj.toNodeId && Array.from(dangerDeviceIds).some((dId) => sensorDeviceMatchesNode(dId, obj.toNodeId!)));
+
+      const wireStatus = isConnectedToDanger || wireDirection?.status === 'danger' ? 'danger' : (wireDirection?.status || 'safe');
+
       return (
         <LedWireShape
           object={obj}
@@ -612,7 +647,7 @@ export function FloorPlanViewer({
           isDark={isDark}
           active={wireDirection !== undefined}
           reverse={wireDirection?.reverse ?? false}
-          status={wireDirection?.status}
+          status={wireStatus}
           fromNode={obj.fromNodeId ? objectById.get(obj.fromNodeId) : undefined}
           toNode={obj.toNodeId ? objectById.get(obj.toNodeId) : undefined}
           commonProps={commonProps}
@@ -727,12 +762,11 @@ export function FloorPlanViewer({
       onClick={() => {
         if (!isFocused) setIsFocused(true);
       }}
-      className={`relative w-full overflow-hidden transition-all duration-300 ${isFullscreen
-          ? 'h-full rounded-none border-none'
-          : 'h-[520px] rounded-xl border shadow-soft'
-        } ${isDark
-          ? 'bg-[#0F172A]' + (isFullscreen ? '' : ' border-slate-800')
-          : 'bg-slate-50' + (isFullscreen ? '' : ' border-slate-200')
+
+      className={`relative w-full h-[520px] overflow-hidden rounded-xl border shadow-soft transition-all duration-300 ${isDark
+          ? 'bg-[#0F172A] border-slate-800'
+          : 'bg-slate-50 border-slate-200'
+
         } ${isFocused
           ? isDark
             ? 'ring-[3px] ring-blue-500/40 border-blue-500 shadow-[0_0_25px_rgba(59,130,246,0.25)]'
@@ -954,7 +988,9 @@ export function FloorPlanViewer({
               ? 'bg-[#1E293B] border-slate-700 hover:bg-slate-800 text-white'
               : 'bg-white border-slate-200 hover:bg-slate-50 text-slate-800'
             }`}
-          title="Căn chỉnh sơ đồ (Fit View)"
+
+          title="Fit View"
+
         >
           <RefreshCw size={16} />
         </button>

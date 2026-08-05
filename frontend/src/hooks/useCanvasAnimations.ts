@@ -30,7 +30,7 @@ export function useCanvasAnimations({
 
       // 1. Animate evacuation path line dashOffset & LED wires
       const timeDiff = frame.timeDiff;
-      dashOffset = (dashOffset - timeDiff * 0.05) % 40;
+      dashOffset = (dashOffset + timeDiff * 0.05) % 40;
       const activeLedWires = stage.find('.active-led-wire');
       activeLedWires.forEach((node) => {
         (node as any).dashOffset(dashOffset);

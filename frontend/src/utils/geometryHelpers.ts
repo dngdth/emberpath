@@ -13,7 +13,8 @@ export function getDefaultSize(type: FloorPlanObject['type']) {
     case 'door':
       return { width: 18, height: 50 };
     case 'exit':
-      return { width: 80, height: 32 };
+    case 'refuge':
+      return { width: 80, height: 40 };
     case 'stairs':
       return { width: 80, height: 60 };
     case 'elevator':

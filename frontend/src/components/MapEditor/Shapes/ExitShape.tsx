@@ -15,7 +15,9 @@ export const ExitShape: React.FC<ExitShapeProps> = React.memo(({
 }) => {
   const width = object.width || 80;
   const height = object.height || 40;
-  const fill = object.color || '#22c55e';
+  const isDanger = object.nodeStatus === 'danger';
+  const fill = isDanger ? '#ef4444' : (object.color || '#22c55e');
+  const stroke = isDanger ? '#dc2626' : (selected ? '#3b82f6' : '#10b981');
 
   return (
     <Group {...commonProps}>
@@ -24,16 +26,19 @@ export const ExitShape: React.FC<ExitShapeProps> = React.memo(({
         height={height}
         fill={fill}
         cornerRadius={8}
-        stroke={selected ? '#3b82f6' : '#10b981'}
-        strokeWidth={1.5}
+        stroke={stroke}
+        strokeWidth={isDanger ? 2.5 : 1.5}
+        shadowColor={isDanger ? '#ef4444' : undefined}
+        shadowBlur={isDanger ? 16 : 0}
+        shadowOpacity={isDanger ? 0.9 : 0}
       />
       <Text
-        text={object.name || 'EXIT'}
+        text={isDanger ? `🚨 ${object.name || 'EXIT'} (CHÁY)` : (object.name || 'EXIT')}
         width={width}
         align="center"
         y={height / 2 - 6}
         fontStyle="bold"
-        fontSize={12}
+        fontSize={11}
         fill="#ffffff"
       />
     </Group>

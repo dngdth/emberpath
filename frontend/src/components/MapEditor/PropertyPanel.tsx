@@ -447,16 +447,18 @@ export function PropertyPanel({
             </div>
           )}
 
-          {(isLed || isSensor) && (
+          {['sensor', 'mq2', 'temp', 'led', 'exit', 'refuge', 'stairs', 'door', 'room'].includes(object.type) && (
             <div className="col-span-2">
-              <label className={clsx('mb-0.5 block text-[10px] font-bold', labelClass)}>Trạng thái node</label>
+              <label className={clsx('mb-0.5 block text-[10px] font-bold text-amber-500 flex items-center gap-1', labelClass)}>
+                <span>Trạng thái node / Cổng (Test Hư / Cháy)</span>
+              </label>
               <select
                 value={object.nodeStatus || 'safe'}
                 onChange={(e) => onChange({ nodeStatus: e.target.value as 'safe' | 'danger' })}
-                className={inputClass}
+                className={clsx(inputClass, object.nodeStatus === 'danger' && 'border-red-500 bg-red-950/30 text-red-300 font-bold')}
               >
-                <option value="safe">✅ Safe — hoạt động bình thường</option>
-                <option value="danger">🚨 Danger — đang phát hiện cháy</option>
+                <option value="safe">✅ Safe — Hoạt động bình thường</option>
+                <option value="danger">🚨 Danger — Hư hỏng / Bị cháy / Phong tỏa</option>
               </select>
             </div>
           )}

@@ -20,6 +20,7 @@ import { WallShape } from '../MapEditor/Shapes/WallShape';
 import { SensorShape } from '../MapEditor/Shapes/SensorShape';
 import { LedWireShape } from '../MapEditor/Shapes/LedWireShape';
 import { LedShape } from '../MapEditor/Shapes/LedShape';
+import { RefugeShape } from '../MapEditor/Shapes/RefugeShape';
 import { ConnectorShape } from '../MapEditor/Shapes/ConnectorShape';
 import { LabelShape } from '../MapEditor/Shapes/LabelShape';
 import { ImageShape } from '../MapEditor/Shapes/ImageShape';
@@ -441,15 +442,21 @@ export function FloorPlanViewer({
   }, [objects, dangerDeviceIds]);
 
   const activeWireDirections = useMemo(() => {
-    const directions = new Map<string, { reverse: boolean; status: 'safe' | 'danger' }>();
-    if (!evacuationActive) return directions;
+    const directions = new Map<string, { reverse: boolean; status: 'safe' | 'danger' | 'refuge' | 'isolated' }>();
+    const mode = safePath?.mode;
     for (const segment of safePath?.segments || []) {
-      if (segment.kind === 'led_wire' && segment.wire_id && segment.floor_id === floorId) {
-        directions.set(segment.wire_id, { reverse: segment.reverse, status: segment.status });
+      if (segment.kind === 'led_wire' && segment.wire_id && (segment.floor_id === floorId || segment.floor_id === null || !floorId)) {
+        let wireStatus: 'safe' | 'danger' | 'refuge' | 'isolated' = segment.status;
+        if (wireStatus === 'safe' && mode === 'refuge') {
+          wireStatus = 'refuge';
+        } else if (wireStatus === 'safe' && mode === 'fallback') {
+          wireStatus = 'isolated';
+        }
+        directions.set(segment.wire_id, { reverse: segment.reverse, status: wireStatus });
       }
     }
     return directions;
-  }, [evacuationActive, floorId, safePath]);
+  }, [floorId, safePath]);
 
   const activeStairIds = useMemo(() => {
     const ids = new Set<string>();
@@ -559,6 +566,16 @@ export function FloorPlanViewer({
     if (obj.type === 'exit') {
       return (
         <ExitShape
+          object={obj}
+          selected={false}
+          commonProps={commonProps}
+        />
+      );
+    }
+
+    if (obj.type === 'refuge') {
+      return (
+        <RefugeShape
           object={obj}
           selected={false}
           commonProps={commonProps}

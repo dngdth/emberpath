@@ -84,7 +84,7 @@ export function HistoryPage() {
   // Left Incident List Filters & Selection
   const [leftSearch, setLeftSearch] = useState('');
   const [leftFloorFilter, setLeftFloorFilter] = useState<string>('all');
-  const [leftStatusFilter, setLeftStatusFilter] = useState<'danger' | 'all'>('danger');
+  const [leftStatusFilter, setLeftStatusFilter] = useState<'danger' | 'all'>('all');
   const [selectedIncident, setSelectedIncident] = useState<IncidentRecord | null>(null);
 
   // Pagination for Left Table
@@ -203,16 +203,8 @@ export function HistoryPage() {
     });
   }, [incidentLogs, leftStatusFilter, leftFloorFilter, leftSearch]);
 
-  // Auto select first danger incident when data loads if none selected
-  useEffect(() => {
-    if (!selectedIncident && filteredIncidents.length > 0) {
-      const dangerOne = filteredIncidents.find((i) => i.isDanger) || filteredIncidents[0];
-      setSelectedIncident(dangerOne);
-      if (dangerOne.floorId) {
-        setSelectedFloor(dangerOne.floorId);
-      }
-    }
-  }, [filteredIncidents, selectedIncident]);
+  // Default view shows current live sensors (matching Dashboard 100%).
+  // Only when user clicks a past incident in the left list does selectedIncident set.
 
   // Reset pagination when filters change
   useEffect(() => {
@@ -238,49 +230,66 @@ export function HistoryPage() {
     }
   }, [selectedFloor]);
 
-  // Calculate & Fetch Safe Path (LED Wire Evacuation Route) for selected incident
+  // Calculate & Fetch Safe Path (LED Wire Evacuation Route) for active floor / selected incident
   useEffect(() => {
-    if (!selectedIncident || !selectedIncident.floorId || !selectedIncident.isDanger) {
-      setEvacuationActive(false);
-      setSafePath(null);
-      return;
+    if (!selectedFloor || objects.length === 0) return;
+
+    let cancelled = false;
+
+    // Determine target start ID for guidance calculation:
+    // 1. Explicitly selected incident node (if danger)
+    // 2. Or canvas object with nodeStatus == "danger"
+    // 3. Or fallback to first routable node on the selected floor
+    let targetFloorId = selectedFloor;
+    let targetStartId: string | null = null;
+
+    if (selectedIncident && selectedIncident.isDanger) {
+      if (selectedIncident.floorId) targetFloorId = selectedIncident.floorId;
+      const matchedObj = objects.find(
+        (o) =>
+          o &&
+          ['sensor', 'mq2', 'temp'].includes(o.type) &&
+          (o.id === selectedIncident.roomName ||
+            o.name === selectedIncident.roomName ||
+            sensorDeviceMatchesNode(selectedIncident.deviceId || '', o.id) ||
+            sensorDeviceMatchesNode(selectedIncident.roomName, o.id))
+      );
+      targetStartId = matchedObj ? matchedObj.id : (selectedIncident.deviceId || selectedIncident.roomName);
     }
 
-    // Try finding the exact plan object or device ID that matches the selected incident
-    const matchedObj = objects.find(
-      (o) =>
-        o &&
-        ['sensor', 'mq2', 'temp'].includes(o.type) &&
-        (o.id === selectedIncident.roomName ||
-          o.name === selectedIncident.roomName ||
-          sensorDeviceMatchesNode(selectedIncident.deviceId || '', o.id) ||
-          sensorDeviceMatchesNode(selectedIncident.roomName, o.id))
-    );
+    if (!targetStartId) {
+      const dangerObj = objects.find((o) => o.nodeStatus === 'danger');
+      if (dangerObj) targetStartId = dangerObj.id;
+    }
 
-    const startDeviceId = matchedObj ? matchedObj.id : (selectedIncident.deviceId || selectedIncident.roomName);
-    let cancelled = false;
-    setEvacuationActive(true);
+    if (!targetStartId) {
+      const normalStart = objects.find((o) => ['sensor', 'mq2', 'temp'].includes(o.type)) || objects.find((o) => ['exit', 'refuge', 'stairs'].includes(o.type));
+      if (normalStart) targetStartId = normalStart.id;
+    }
 
-    floorsApi.findPath(selectedIncident.floorId, startDeviceId)
-      .then((path) => {
-        if (!cancelled) setSafePath(path);
-      })
-      .catch(() => {
-        // Fallback with physical node ID
-        const physicalId = physicalSensorNodeId(startDeviceId);
-        if (physicalId !== startDeviceId && selectedIncident.floorId) {
-          floorsApi.findPath(selectedIncident.floorId, physicalId)
-            .then((path) => { if (!cancelled) setSafePath(path); })
-            .catch(() => { if (!cancelled) setSafePath(null); });
-        } else if (!cancelled) {
-          setSafePath(null);
-        }
-      });
+    if (targetStartId && targetFloorId) {
+      floorsApi.findPath(targetFloorId, targetStartId)
+        .then((path) => {
+          if (!cancelled) {
+            setSafePath(path);
+            setEvacuationActive(true);
+          }
+        })
+        .catch(() => {
+          if (!cancelled) {
+            setSafePath(null);
+            setEvacuationActive(false);
+          }
+        });
+    } else {
+      setSafePath(null);
+      setEvacuationActive(false);
+    }
 
     return () => {
       cancelled = true;
     };
-  }, [selectedIncident, objects]);
+  }, [selectedFloor, selectedIncident, objects]);
 
   // Compute Historical Snapshot of ALL Nodes on the selected floor AT THAT EXACT MOMENT IN TIME
   const snapshotSensors = useMemo(() => {
@@ -340,9 +349,12 @@ export function HistoryPage() {
       }
     });
 
-    const targetTimeMs = selectedIncident?.createdAt
-      ? safeParseDate(selectedIncident.createdAt).getTime()
-      : Date.now();
+    // When no past incident is explicitly selected, return live sensors state (matching Dashboard 100%!)
+    if (!selectedIncident) {
+      return Array.from(baseDevicesMap.values());
+    }
+
+    const targetTimeMs = safeParseDate(selectedIncident.createdAt).getTime();
 
     const SNAPSHOT_WINDOW_MS = 3 * 60 * 1000; // 3-minute window around selected incident
 
@@ -379,19 +391,24 @@ export function HistoryPage() {
         snapDevice.latest_status = 'safe';
       }
 
-      // Explicitly mark only the selected incident node as danger
+      // Single Source of Truth: Check if node object on canvas has manual nodeStatus == 'danger'
+      const matchedPlanObj = (objects || []).find((o) => o && sensorDeviceMatchesNode(device.device_id, o.id));
+      const hasCanvasDanger = matchedPlanObj?.nodeStatus === 'danger';
+
+      // Explicitly mark node as danger if it's the selected incident node OR has canvas danger OR live danger
       if (
-        selectedIncident &&
+        hasCanvasDanger ||
+        (selectedIncident &&
         selectedIncident.isDanger &&
         (selectedIncident.roomName === device.room_name ||
           sensorDeviceMatchesNode(selectedIncident.deviceId || '', device.device_id) ||
-          sensorDeviceMatchesNode(selectedIncident.roomName, device.device_id))
+          sensorDeviceMatchesNode(selectedIncident.roomName, device.device_id)))
       ) {
         snapDevice.latest_status = 'danger';
         if (device.sensor_type === 'temp') {
-          snapDevice.latest_value = selectedIncident.tempVal ?? 55.0;
+          snapDevice.latest_value = selectedIncident?.tempVal ?? 55.0;
         } else if (device.sensor_type === 'mq2') {
-          snapDevice.latest_value = selectedIncident.mq2Val ?? 650;
+          snapDevice.latest_value = selectedIncident?.mq2Val ?? 650;
         }
       }
 
@@ -1010,6 +1027,14 @@ export function HistoryPage() {
                         <span>Khói: {selectedIncident.mq2Val} ppm</span>
                       </div>
                     )}
+
+                    <button
+                      onClick={() => setSelectedIncident(null)}
+                      className="px-3 py-1.5 rounded-xl text-xs font-bold font-sans bg-blue-600 hover:bg-blue-700 text-white transition shadow-sm"
+                      title="Xem dữ liệu thời gian thực hiện tại"
+                    >
+                      🔄 Về thời gian thực
+                    </button>
                   </div>
                 </div>
               ) : null}

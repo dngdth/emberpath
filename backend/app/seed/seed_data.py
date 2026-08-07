@@ -39,7 +39,7 @@ def ensure_extended_satellite_devices(db: Session) -> None:
 
     existing_device_ids = set(
         db.scalars(
-            select(SensorDevice.device_id).where(SensorDevice.building_id == building.id)
+            select(SensorDevice.device_id)
         ).all()
     )
     now = datetime.utcnow()
@@ -167,16 +167,22 @@ def _add_plan(db: Session, building_id: int, floor: Floor, objects: list[dict], 
 def _seed_gradient_demo(db: Session) -> None:
     building = db.scalar(select(Building).where(Building.code == "GRADIENT-DEMO"))
     if building:
-        has_readings = db.scalar(
-            select(SensorReading)
-            .join(SensorDevice)
-            .where(SensorDevice.building_id == building.id)
-            .limit(1)
-        )
-        if not has_readings:
-            from app.seed.seed_history import seed_history
-            seed_history(db)
-        return
+        plans = db.scalars(select(FloorPlan).where(FloorPlan.building_id == building.id)).all()
+        has_refuge = any("refuge" in (p.canvas_json or "") for p in plans)
+        if has_refuge:
+            has_readings = db.scalar(
+                select(SensorReading)
+                .join(SensorDevice)
+                .where(SensorDevice.building_id == building.id)
+                .limit(1)
+            )
+            if not has_readings:
+                from app.seed.seed_history import seed_history
+                seed_history(db)
+            return
+
+        db.delete(building)
+        db.commit()
 
     building = Building(name="Gradient Demo Tower", code="GRADIENT-DEMO")
     db.add(building)
@@ -198,11 +204,6 @@ def _seed_gradient_demo(db: Session) -> None:
     db.add_all(floors)
     db.flush()
 
-    # ---------------------------------------------------------------
-    # Sensor devices: cùng device_id với ESP32 thực (Building A)
-    # Backend ingest sẽ cập nhật cả 2 buildings khi ESP32 gửi data
-    # Mapping vật lý: Master→f1-entry, Sat1→f1-junction, Sat2→f1-safe, Sat3→f1-danger
-    # ---------------------------------------------------------------
     gd_floor1 = floors[0]
     gd_device_specs = [
         (gd_floor1.id, "Node sảnh (Master)",    "temp-master", "Temp Master",   "temp", 50,  26.0, "C"),
@@ -213,14 +214,18 @@ def _seed_gradient_demo(db: Session) -> None:
         (gd_floor1.id, "Nhánh an toàn (Sat2)",   "mq2-sat-2",   "MQ2 Vệ tinh 2", "mq2",  600, 0.0,  "raw"),
         (gd_floor1.id, "Nhánh cháy (Sat3)",      "temp-sat-3",  "Temp Vệ tinh 3","temp", 50,  26.0, "C"),
         (gd_floor1.id, "Nhánh cháy (Sat3)",      "mq2-sat-3",   "MQ2 Vệ tinh 3", "mq2",  600, 0.0,  "raw"),
-        # Sat4 và Sat5 — mở rộng topology 6 node
         (gd_floor1.id, "Nhánh mở rộng (Sat4)",  "temp-sat-4",  "Temp Vệ tinh 4","temp", 50,  26.0, "C"),
         (gd_floor1.id, "Nhánh mở rộng (Sat4)",  "mq2-sat-4",   "MQ2 Vệ tinh 4", "mq2",  600, 0.0,  "raw"),
         (gd_floor1.id, "Nhánh mở rộng (Sat5)",  "temp-sat-5",  "Temp Vệ tinh 5","temp", 50,  26.0, "C"),
         (gd_floor1.id, "Nhánh mở rộng (Sat5)",  "mq2-sat-5",   "MQ2 Vệ tinh 5", "mq2",  600, 0.0,  "raw"),
     ]
+    existing_device_ids = set(
+        db.scalars(select(SensorDevice.device_id)).all()
+    )
     now = datetime.utcnow()
     for floor_id, room_name, device_id, name, sensor_type, threshold, latest_value, unit in gd_device_specs:
+        if device_id in existing_device_ids:
+            continue
         status = evaluate_sensor_status(sensor_type, latest_value, threshold)
         gd_dev = SensorDevice(
             building_id=building.id,
@@ -242,43 +247,68 @@ def _seed_gradient_demo(db: Session) -> None:
     def base_objects(index: int) -> list[dict]:
         return [
             make_obj("floor-base", "floor_base", 35, 45, width=1030, height=550, name=f"Mặt bằng tầng {index}", color="#172033", locked=True),
-            make_obj("floor-label", "label", 65, 68, width=360, height=40, name=f"GRADIENT FIELD • TẦNG {index}", fontSize=24, color="#e2e8f0"),
+            make_obj("floor-label", "label", 65, 68, width=420, height=40, name=f"GRADIENT DUAL-TIER • TẦNG {index}", fontSize=24, color="#e2e8f0"),
             make_obj("wall-top", "wall", 55, 125, width=990, height=8, name="Tường", color="#475569"),
             make_obj("wall-bottom", "wall", 55, 545, width=990, height=8, name="Tường", color="#475569"),
         ]
 
-    # Tầng 1: ID node = device_id ESP32 → node tự đổi màu đỏ/xanh theo realtime
-    # Topology 6 node: Master → Sat1(junction) → Sat2(an toàn) → Sat4(cuối)
-    #                                            → Sat3(cháy)   → Sat5(cuối)
-    f1_entry   = make_obj("temp-master", "sensor",  95, 305, width=54, height=54, name="Node sảnh tầng 1")
+    # --- Tầng 1 ---
+    f1_entry   = make_obj("temp-master", "sensor",  95, 305, width=54, height=54, name="Node sảnh T1")
     f1_junction= make_obj("temp-sat-1",  "sensor", 290, 305, width=54, height=54, name="Node phân nhánh")
-    f1_safe    = make_obj("temp-sat-2",  "sensor", 490, 175, width=54, height=54, name="Nhánh an toàn")
-    f1_danger  = make_obj("temp-sat-3",  "sensor", 490, 430, width=54, height=54, name="Nhánh có cháy")
+    f1_safe    = make_obj("temp-sat-2",  "sensor", 490, 175, width=54, height=54, name="Nhánh Bắc")
+    f1_danger  = make_obj("temp-sat-3",  "sensor", 490, 430, width=54, height=54, name="Nhánh Nam")
     f1_sat4    = make_obj("temp-sat-4",  "sensor", 700, 175, width=54, height=54, name="Vệ tinh 4")
     f1_sat5    = make_obj("temp-sat-5",  "sensor", 700, 430, width=54, height=54, name="Vệ tinh 5")
+    f1_refuge  = make_obj("f1-refuge-lab", "refuge", 490, 305, width=120, height=48, name="PHÒNG LÁNH NẠN T1", color="#a855f7")
     f1_stairs  = make_obj("f1-stairs-a", "stairs", 880, 305, width=92, height=76, name="Cầu thang A")
-    f1_exit    = make_obj("f1-exit",     "exit",   870, 100, width=105, height=48, name="LỐI THOÁT")
+    f1_exit_a  = make_obj("f1-exit-a",   "exit",   870, 100, width=110, height=48, name="LỐI THOÁT BẮC")
+    f1_exit_b  = make_obj("f1-exit-b",   "exit",   870, 480, width=110, height=48, name="LỐI THOÁT NAM")
 
     floor1_objects = [
         *base_objects(1),
-        f1_entry, f1_junction, f1_safe, f1_danger, f1_sat4, f1_sat5, f1_stairs, f1_exit,
+        f1_entry, f1_junction, f1_safe, f1_danger, f1_sat4, f1_sat5, f1_refuge, f1_stairs, f1_exit_a, f1_exit_b,
         make_wire("f1-wire-entry-junction",  f1_entry,   f1_junction),
-        make_wire("f1-wire-stairs-junction", f1_stairs,  f1_junction),
+        make_wire("f1-wire-junction-refuge", f1_junction, f1_refuge),
         make_wire("f1-wire-junction-safe",   f1_junction, f1_safe),
         make_wire("f1-wire-junction-danger", f1_junction, f1_danger),
         make_wire("f1-wire-safe-sat4",       f1_safe,    f1_sat4),
         make_wire("f1-wire-danger-sat5",     f1_danger,  f1_sat5),
-        make_wire("f1-wire-sat4-exit",       f1_sat4,    f1_exit),
-        make_wire("f1-wire-sat5-exit",       f1_sat5,    f1_exit),
+        make_wire("f1-wire-refuge-sat4",     f1_refuge,  f1_sat4),
+        make_wire("f1-wire-sat4-exita",      f1_sat4,    f1_exit_a),
+        make_wire("f1-wire-sat5-exitb",      f1_sat5,    f1_exit_b),
+        make_wire("f1-wire-stairs-junction", f1_stairs,  f1_junction),
     ]
 
     all_objects = [floor1_objects]
+
+    # --- Tầng 2, 3, 4 ---
     for index in range(2, 5):
         previous_floor = floors[index - 2]
-        start = make_obj(f"f{index}-start", "sensor", 115, 300, width=54, height=54, name=f"Node xuất phát T{index}")
-        upper = make_obj(f"f{index}-upper", "sensor", 390, 175, width=54, height=54, name="Node hành lang Bắc")
-        lower = make_obj(f"f{index}-lower", "sensor", 390, 420, width=54, height=54, name="Node hành lang Nam")
-        merge = make_obj(f"f{index}-merge", "sensor", 650, 300, width=54, height=54, name="Node hợp tuyến")
+        start  = make_obj(f"f{index}-start",  "sensor", 115, 300, width=54, height=54, name=f"Node sảnh T{index}")
+        upper  = make_obj(f"f{index}-upper",  "sensor", 350, 175, width=54, height=54, name="Hành lang Bắc")
+        lower  = make_obj(f"f{index}-lower",  "sensor", 350, 420, width=54, height=54, name="Hành lang Nam")
+        center = make_obj(f"f{index}-center", "sensor", 600, 300, width=54, height=54, name="Nút giao trung tâm")
+        
+        refuge = make_obj(
+            f"f{index}-refuge",
+            "refuge",
+            600,
+            175,
+            width=125,
+            height=48,
+            name=f"PHÒNG LÁNH NẠN T{index}",
+            color="#a855f7",
+        )
+        exit_node = make_obj(
+            f"f{index}-exit",
+            "exit",
+            850,
+            100,
+            width=115,
+            height=48,
+            name=f"THOÁT HIỂM T{index}",
+            color="#22c55e",
+        )
         stairs = make_obj(
             f"f{index}-stairs-a",
             "stairs",
@@ -289,13 +319,17 @@ def _seed_gradient_demo(db: Session) -> None:
             name="Cầu thang A",
             target_floor_id=previous_floor.id,
         )
+
         objects = [
-            *base_objects(index), start, upper, lower, merge, stairs,
+            *base_objects(index), start, upper, lower, center, refuge, exit_node, stairs,
             make_wire(f"f{index}-wire-start-upper", start, upper),
             make_wire(f"f{index}-wire-start-lower", start, lower),
-            make_wire(f"f{index}-wire-upper-merge", upper, merge),
-            make_wire(f"f{index}-wire-lower-merge", lower, merge),
-            make_wire(f"f{index}-wire-merge-stairs", merge, stairs),
+            make_wire(f"f{index}-wire-upper-center", upper, center),
+            make_wire(f"f{index}-wire-lower-center", lower, center),
+            make_wire(f"f{index}-wire-center-refuge", center, refuge),
+            make_wire(f"f{index}-wire-upper-refuge", upper, refuge),
+            make_wire(f"f{index}-wire-refuge-exit", refuge, exit_node),
+            make_wire(f"f{index}-wire-center-stairs", center, stairs),
         ]
         all_objects.append(objects)
 

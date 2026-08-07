@@ -9,7 +9,7 @@ interface LedWireShapeProps {
   isDark: boolean;
   active: boolean; // Active when evacuation/guidance path is active
   reverse?: boolean;
-  status?: 'safe' | 'danger';
+  status?: 'safe' | 'danger' | 'refuge' | 'isolated';
   fromNode?: FloorPlanObject;
   toNode?: FloorPlanObject;
   commonProps: any;
@@ -52,8 +52,22 @@ export const LedWireShape: React.FC<LedWireShapeProps> = React.memo(({
       }).flat()
     : points;
 
-  const activeStroke = status === 'danger' ? '#ef4444' : '#10b981';
-  const activeCore = status === 'danger' ? '#f87171' : '#34d399';
+  const activeStroke =
+    status === 'danger'
+      ? '#ef4444'
+      : status === 'refuge'
+      ? '#a855f7'
+      : status === 'isolated'
+      ? '#6b7280'
+      : '#10b981';
+  const activeCore =
+    status === 'danger'
+      ? '#f87171'
+      : status === 'refuge'
+      ? '#c084fc'
+      : status === 'isolated'
+      ? '#9ca3af'
+      : '#34d399';
   const baseStroke = active
     ? activeStroke
     : selected

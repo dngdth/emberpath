@@ -160,28 +160,52 @@ export function DashboardPage() {
 
   // A live safe/danger transition immediately activates or recalculates the
   // building-wide guidance field. Stale requests cannot overwrite a newer route.
+  // Synchronize guidance field automatically:
+  // Single Source of Truth = FloorPlan objects (Quản lý sơ đồ).
+  // When a danger node exists (live hardware sensor OR canvas nodeStatus == "danger"),
+  // compute guidance starting from the danger node. Otherwise, compute default exit guidance.
   useEffect(() => {
-    if (!dangerStateKey || primaryDangerFloorId === null || !primaryDangerDeviceId) {
-      setEvacuationActive(false);
-      setSafePath(null);
-      return;
-    }
+    if (!selectedFloor || objects.length === 0) return;
 
     let cancelled = false;
-    setEvacuationActive(true);
 
-    floorsApi.findPath(primaryDangerFloorId, primaryDangerDeviceId)
-      .then((path) => {
-        if (!cancelled) setSafePath(path);
-      })
-      .catch(() => {
-        if (!cancelled) setSafePath(null);
-      });
+    const activeDangerSensor = allSensors.find((s) => s.latest_status === 'danger');
+    const dangerObject = objects.find((obj) => obj.nodeStatus === 'danger');
+
+    const targetFloorId = activeDangerSensor?.floor_id ?? selectedFloor;
+    let targetStartId = activeDangerSensor?.device_id;
+
+    if (!targetStartId && dangerObject) {
+      targetStartId = dangerObject.id;
+    }
+
+    if (!targetStartId) {
+      const normalStart = objects.find((obj) => ['sensor', 'mq2', 'temp'].includes(obj.type))
+        || objects.find((obj) => ['exit', 'refuge', 'stairs'].includes(obj.type));
+      if (normalStart) {
+        targetStartId = normalStart.id;
+      }
+    }
+
+    if (targetStartId) {
+      floorsApi.findPath(targetFloorId, targetStartId)
+        .then((path) => {
+          if (!cancelled) {
+            setSafePath(path);
+            setEvacuationActive(true);
+          }
+        })
+        .catch(() => {
+          if (!cancelled) setSafePath(null);
+        });
+    } else {
+      setSafePath(null);
+    }
 
     return () => {
       cancelled = true;
     };
-  }, [dangerStateKey, primaryDangerFloorId, primaryDangerDeviceId]);
+  }, [selectedFloor, objects, allSensors, dangerStateKey]);
 
   // Handle pathfinding
   async function handleToggleEvacuation() {

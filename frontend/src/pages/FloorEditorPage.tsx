@@ -419,21 +419,25 @@ export function FloorEditorPage() {
   }, [activeFloorId, selection]);
 
   useEffect(() => {
-    if (editMode) return; // Automatic pathfinding disabled in Edit Mode
-
     const dangerNode = history.state.find((object) => {
+      if (object.nodeStatus === 'danger') {
+        return true;
+      }
       if (['sensor', 'mq2', 'temp'].includes(object.type)) {
         const matchingLiveSensors = allSensors.filter((sensor) =>
           sensorDeviceMatchesNode(sensor.device_id, object.id)
         );
-        return matchingLiveSensors.length > 0
-          ? matchingLiveSensors.some((sensor) => sensor.latest_status === 'danger')
-          : object.nodeStatus === 'danger';
+        if (matchingLiveSensors.length > 0) {
+          return matchingLiveSensors.some((sensor) => sensor.latest_status === 'danger');
+        }
       }
       return object.type === 'room' && dangerRooms.has(object.id);
     });
-    if (dangerNode && activeFloorId) {
-      floorsApi.findPath(activeFloorId, dangerNode.id)
+
+    const targetStartNode = dangerNode || history.state.find((obj) => ['sensor', 'mq2', 'temp'].includes(obj.type)) || history.state.find((obj) => ['exit', 'refuge', 'stairs'].includes(obj.type));
+
+    if (targetStartNode && activeFloorId) {
+      floorsApi.findPath(activeFloorId, targetStartNode.id)
         .then((path) => {
           setSafePath(path);
         })
@@ -579,6 +583,11 @@ export function FloorEditorPage() {
 
     const object = history.state.find((item) => item.id === objectId);
     if (!object) return;
+
+    if (action === 'toggle_status') {
+      const nextStatus = object.nodeStatus === 'danger' ? 'safe' : 'danger';
+      editor.updateObject(objectId, { nodeStatus: nextStatus });
+    }
 
     if (action === 'rename') {
       const nextName = window.prompt('Rename object', object.name || '');

@@ -17,7 +17,7 @@ from app.services.gradient_field import GradientEdge, GradientFieldRouter
 
 
 NodeKey = tuple[int, str]
-ROUTABLE_TYPES = {"room", "sensor", "mq2", "temp", "led", "stairs", "exit"}
+ROUTABLE_TYPES = {"room", "sensor", "mq2", "temp", "led", "stairs", "exit", "refuge"}
 DEFAULT_SIZES: dict[str, tuple[float, float]] = {
     "room": (240.0, 140.0),
     "sensor": (48.0, 48.0),
@@ -26,6 +26,7 @@ DEFAULT_SIZES: dict[str, tuple[float, float]] = {
     "led": (18.0, 18.0),
     "stairs": (80.0, 60.0),
     "exit": (80.0, 36.0),
+    "refuge": (80.0, 60.0),
 }
 WIRE_ENDPOINT_TOLERANCE = 32.0
 PHYSICAL_SENSOR_NODE_PATTERN = re.compile(r"^(?:master|sat-\d+)$")
@@ -256,7 +257,7 @@ def _load_topology(
             if any(device.latest_status == "danger" for device in matching_devices):
                 hazards.add(key)
         elif node.object.get("nodeStatus") == "danger":
-            # Keep manual/static danger support for objects without a live device.
+            # Manual/static danger support for exits, refuge zones, stairs, doors, unlinked nodes.
             hazards.add(key)
     return nodes, edges, hazards
 
@@ -400,6 +401,7 @@ def _guidance_forest(
     safe_nodes = set(nodes) - hazards
     safe_edges = [edge for edge in edges if edge.left in safe_nodes and edge.right in safe_nodes]
     exit_nodes = {key for key in safe_nodes if nodes[key].object.get("type") == "exit"}
+    refuge_nodes = {key for key in safe_nodes if nodes[key].object.get("type") == "refuge"}
     hazard_neighbours = {
         edge.right if edge.left in hazards else edge.left
         for edge in edges
@@ -430,9 +432,13 @@ def _guidance_forest(
             edge for edge in safe_edges if edge.left in component and edge.right in component
         ]
         component_exits = component & exit_nodes
+        component_refuges = component & refuge_nodes
         if component_exits:
             sinks = component_exits
             component_modes.add("exit")
+        elif component_refuges:
+            sinks = component_refuges
+            component_modes.add("refuge")
         else:
             sinks = {
                 _fallback_destination(component, component_edges, hazard_neighbours, start)
@@ -462,9 +468,15 @@ def _guidance_forest(
                 route_from, route_to = edge.left, edge.right
             else:
                 route_from, route_to = edge.right, edge.left
-            segments.append(_segment_response(edge, route_from, route_to, "safe"))
 
-    if component_modes == {"exit"}:
+            segment_status = "safe"
+            if "refuge" in component_modes or nodes[route_to].object.get("type") == "refuge":
+                segment_status = "refuge"
+            segments.append(_segment_response(edge, route_from, route_to, segment_status))
+
+    if "refuge" in component_modes:
+        mode = "refuge"
+    elif component_modes == {"exit"}:
         mode = "exit"
     elif component_modes == {"fallback"}:
         mode = "fallback"

@@ -20,6 +20,7 @@ import { useEraserTool } from '../../hooks/useEraserTool';
 // Shape components imports
 import { FloorBaseShape } from './Shapes/FloorBaseShape';
 import { ExitShape } from './Shapes/ExitShape';
+import { RefugeShape } from './Shapes/RefugeShape';
 import { StairsShape } from './Shapes/StairsShape';
 import { ElevatorShape } from './Shapes/ElevatorShape';
 import { SensorShape } from './Shapes/SensorShape';
@@ -264,10 +265,17 @@ function CanvasEditorComponent(props: Props) {
   }, []);
 
   const activeWireDirections = useMemo(() => {
-    const directions = new Map<string, { reverse: boolean; status: 'safe' | 'danger' }>();
+    const directions = new Map<string, { reverse: boolean; status: 'safe' | 'danger' | 'refuge' | 'isolated' }>();
+    const mode = props.safePath?.mode;
     for (const segment of props.safePath?.segments || []) {
-      if (segment.kind === 'led_wire' && segment.wire_id && segment.floor_id === props.floorId) {
-        directions.set(segment.wire_id, { reverse: segment.reverse, status: segment.status });
+      if (segment.kind === 'led_wire' && segment.wire_id && (segment.floor_id === props.floorId || segment.floor_id === null || !props.floorId)) {
+        let wireStatus: 'safe' | 'danger' | 'refuge' | 'isolated' = segment.status;
+        if (wireStatus === 'safe' && mode === 'refuge') {
+          wireStatus = 'refuge';
+        } else if (wireStatus === 'safe' && mode === 'fallback') {
+          wireStatus = 'isolated';
+        }
+        directions.set(segment.wire_id, { reverse: segment.reverse, status: wireStatus });
       }
     }
     return directions;
@@ -807,6 +815,15 @@ function CanvasEditorComponent(props: Props) {
       case 'exit':
         return (
           <ExitShape
+            key={object.id}
+            object={object}
+            selected={selected}
+            commonProps={commonProps}
+          />
+        );
+      case 'refuge':
+        return (
+          <RefugeShape
             key={object.id}
             object={object}
             selected={selected}

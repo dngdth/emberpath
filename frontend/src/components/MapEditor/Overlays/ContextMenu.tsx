@@ -24,7 +24,7 @@ export const ContextMenu: React.FC<ContextMenuProps> = React.memo(({
       )}
       style={{ left: contextMenu.x, top: contextMenu.y }}
     >
-      {['rename', 'duplicate', 'delete', 'front', 'back', 'lock'].map((action) => (
+      {['toggle_status', 'rename', 'duplicate', 'delete', 'front', 'back', 'lock'].map((action) => (
         <button
           key={action}
           onClick={() => {
@@ -33,10 +33,13 @@ export const ContextMenu: React.FC<ContextMenuProps> = React.memo(({
           }}
           className={clsx(
             'block w-full rounded-xl px-3 py-2 text-left text-xs font-semibold transition',
-            isDark ? 'text-slate-300 hover:bg-slate-800' : 'text-slate-700 hover:bg-slate-100'
+            action === 'toggle_status' && 'text-amber-500 font-bold hover:bg-amber-500/10',
+            action !== 'toggle_status' && (isDark ? 'text-slate-300 hover:bg-slate-800' : 'text-slate-700 hover:bg-slate-100')
           )}
         >
-          {action === 'front'
+          {action === 'toggle_status'
+            ? '🚨 Đổi trạng thái: Cháy / Hư'
+            : action === 'front'
             ? 'Lên trên cùng'
             : action === 'back'
               ? 'Xuống dưới cùng'

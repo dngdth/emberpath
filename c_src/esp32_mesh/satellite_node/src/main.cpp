@@ -12,7 +12,7 @@
 const uint8_t ALLOWED_NEIGHBORS[] = {0xFF};
 
 RoutingTable routingTable(SATELLITE_ID);
-MeshNetwork meshNetwork(SATELLITE_ID, routingTable);
+MeshNetwork meshNetwork(SATELLITE_ID, &routingTable);
 
 // Mutex bảo vệ tài nguyên dùng chung
 SemaphoreHandle_t dataMutex = NULL;

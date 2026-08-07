@@ -1,7 +1,16 @@
 #include "RoutingTable.h"
 
 RoutingTable::RoutingTable(uint8_t satelliteId)
-    : m_satelliteId(satelliteId), m_parentCount(0), m_myCost(999.0), m_hasRoute(false), m_parentRoutePathLen(0), m_allowedCount(0) {
+    : m_satelliteId(satelliteId),
+      m_parentCount(0),
+      m_myCost(999.0f),
+      m_exitCost(999.0f),
+      m_refugeCost(999.0f),
+      m_activeMode(ROUTE_MODE_ISOLATED),
+      m_isRefugeNode(false),
+      m_hasRoute(false),
+      m_parentRoutePathLen(0),
+      m_allowedCount(0) {
     memset(m_nextHopMac, 0, 6);
 }
 
@@ -24,8 +33,13 @@ void RoutingTable::purgeExpired(unsigned long timeout) {
 }
 
 void RoutingTable::updateCandidate(const uint8_t *mac, float cost, const uint8_t *routePath, uint8_t routePathLen) {
+    updateCandidateDual(mac, cost, INF_COST, routePath, routePathLen);
+}
+
+void RoutingTable::updateCandidateDual(const uint8_t *mac, float exitCost, float refugeCost, const uint8_t *routePath, uint8_t routePathLen) {
     unsigned long now = millis();
     int foundIdx = -1;
+    float effectiveCost = (exitCost < INF_COST) ? exitCost : refugeCost;
 
     for (int i = 0; i < m_parentCount; i++) {
         if (memcmp(m_candidates[i].mac, mac, 6) == 0) {
@@ -35,22 +49,28 @@ void RoutingTable::updateCandidate(const uint8_t *mac, float cost, const uint8_t
     }
 
     if (foundIdx != -1) {
-        m_candidates[foundIdx].cost = cost;
+        m_candidates[foundIdx].cost = effectiveCost;
+        m_candidates[foundIdx].exitCost = exitCost;
+        m_candidates[foundIdx].refugeCost = refugeCost;
         m_candidates[foundIdx].lastSeen = now;
         memcpy(m_candidates[foundIdx].routePath, routePath, routePathLen);
         m_candidates[foundIdx].routePathLen = routePathLen;
     } else {
         if (m_parentCount < MAX_PARENT_CANDIDATES) {
             memcpy(m_candidates[m_parentCount].mac, mac, 6);
-            m_candidates[m_parentCount].cost = cost;
+            m_candidates[m_parentCount].cost = effectiveCost;
+            m_candidates[m_parentCount].exitCost = exitCost;
+            m_candidates[m_parentCount].refugeCost = refugeCost;
             m_candidates[m_parentCount].lastSeen = now;
             memcpy(m_candidates[m_parentCount].routePath, routePath, routePathLen);
             m_candidates[m_parentCount].routePathLen = routePathLen;
             m_parentCount++;
         } else {
-            if (cost < m_candidates[MAX_PARENT_CANDIDATES - 1].cost) {
+            if (effectiveCost < m_candidates[MAX_PARENT_CANDIDATES - 1].cost) {
                 memcpy(m_candidates[MAX_PARENT_CANDIDATES - 1].mac, mac, 6);
-                m_candidates[MAX_PARENT_CANDIDATES - 1].cost = cost;
+                m_candidates[MAX_PARENT_CANDIDATES - 1].cost = effectiveCost;
+                m_candidates[MAX_PARENT_CANDIDATES - 1].exitCost = exitCost;
+                m_candidates[MAX_PARENT_CANDIDATES - 1].refugeCost = refugeCost;
                 m_candidates[MAX_PARENT_CANDIDATES - 1].lastSeen = now;
                 memcpy(m_candidates[MAX_PARENT_CANDIDATES - 1].routePath, routePath, routePathLen);
                 m_candidates[MAX_PARENT_CANDIDATES - 1].routePathLen = routePathLen;
@@ -89,13 +109,39 @@ void RoutingTable::sortCandidates() {
 void RoutingTable::syncPrimary() {
     if (m_parentCount > 0) {
         memcpy(m_nextHopMac, m_candidates[0].mac, 6);
-        m_myCost = m_candidates[0].cost;
-        m_hasRoute = true;
+        m_exitCost = m_candidates[0].exitCost;
+        m_refugeCost = m_candidates[0].refugeCost;
+
+        if (m_exitCost < INF_COST) {
+            m_activeMode = ROUTE_MODE_EXIT;
+            m_myCost = m_exitCost;
+            m_hasRoute = true;
+        } else if (m_refugeCost < INF_COST) {
+            m_activeMode = ROUTE_MODE_REFUGE;
+            m_myCost = m_refugeCost;
+            m_hasRoute = true;
+        } else {
+            m_activeMode = m_isRefugeNode ? ROUTE_MODE_REFUGE : ROUTE_MODE_ISOLATED;
+            m_myCost = m_isRefugeNode ? 0.0f : INF_COST;
+            m_hasRoute = m_isRefugeNode;
+        }
+
         memcpy(m_parentRoutePath, m_candidates[0].routePath, m_candidates[0].routePathLen);
         m_parentRoutePathLen = m_candidates[0].routePathLen;
     } else {
-        m_hasRoute = false;
-        m_myCost = 999.0;
+        if (m_isRefugeNode) {
+            m_hasRoute = true;
+            m_activeMode = ROUTE_MODE_REFUGE;
+            m_myCost = 0.0f;
+            m_exitCost = INF_COST;
+            m_refugeCost = 0.0f;
+        } else {
+            m_hasRoute = false;
+            m_activeMode = ROUTE_MODE_ISOLATED;
+            m_myCost = INF_COST;
+            m_exitCost = INF_COST;
+            m_refugeCost = INF_COST;
+        }
         memset(m_nextHopMac, 0, 6);
         m_parentRoutePathLen = 0;
     }

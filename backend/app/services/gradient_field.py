@@ -48,11 +48,13 @@ class GradientFieldRouter:
         edges: Iterable[GradientEdge],
         exits: Iterable[NodeKey],
         blocked: Iterable[NodeKey] = (),
+        refuge_nodes: Iterable[NodeKey] = (),
     ) -> None:
         self.nodes = set(nodes)
         self.edges = list(edges)
         self.exits = set(exits) & self.nodes
-        self.blocked = (set(blocked) & self.nodes) - self.exits
+        self.refuge_nodes = (set(refuge_nodes) & self.nodes) - self.exits
+        self.blocked = (set(blocked) & self.nodes) - self.exits - self.refuge_nodes
         self.adjacency: dict[NodeKey, list[tuple[NodeKey, GradientEdge]]] = {
             node: [] for node in self.nodes
         }
@@ -68,11 +70,13 @@ class GradientFieldRouter:
         for neighbours in self.adjacency.values():
             neighbours.sort(key=lambda item: str(item[0]))
 
-    def converge(self) -> tuple[dict[NodeKey, float], dict[NodeKey, tuple[NodeKey, GradientEdge]], int]:
-        if not self.exits:
-            raise ValueError("Topology does not contain an exit node")
+    def _converge_for_targets(
+        self, targets: set[NodeKey]
+    ) -> tuple[dict[NodeKey, float], dict[NodeKey, tuple[NodeKey, GradientEdge]], int]:
+        if not targets:
+            return {node: inf for node in self.nodes}, {}, 0
 
-        costs = {node: (0.0 if node in self.exits else inf) for node in self.nodes}
+        costs = {node: (0.0 if node in targets else inf) for node in self.nodes}
         parents: dict[NodeKey, tuple[NodeKey, GradientEdge]] = {}
         max_iterations = max(1, len(self.nodes))
 
@@ -82,7 +86,7 @@ class GradientFieldRouter:
             changed = False
 
             for node in sorted(self.nodes, key=str):
-                if node in self.exits or node in self.blocked:
+                if node in targets or node in self.blocked:
                     continue
 
                 candidates = [
@@ -93,9 +97,6 @@ class GradientFieldRouter:
                 if not candidates:
                     continue
 
-                # Parallel LED wires may connect the same pair of nodes. Use
-                # an explicit key so Python never tries to compare edge
-                # objects when cost and neighbour id are identical.
                 best_cost, _, best_neighbour, best_edge = min(
                     candidates,
                     key=lambda candidate: (
@@ -116,6 +117,33 @@ class GradientFieldRouter:
                 return costs, parents, iteration
 
         return costs, parents, max_iterations
+
+    def converge(self) -> tuple[dict[NodeKey, float], dict[NodeKey, tuple[NodeKey, GradientEdge]], int]:
+        if not self.exits:
+            raise ValueError("Topology does not contain an exit node")
+        return self._converge_for_targets(self.exits)
+
+    def converge_dual(
+        self,
+    ) -> tuple[
+        dict[NodeKey, float],
+        dict[NodeKey, float],
+        dict[NodeKey, str],
+        int,
+    ]:
+        exit_costs, _, iter1 = self._converge_for_targets(self.exits)
+        refuge_costs, _, iter2 = self._converge_for_targets(self.refuge_nodes)
+
+        modes: dict[NodeKey, str] = {}
+        for node in self.nodes:
+            if exit_costs[node] < inf:
+                modes[node] = "exit"
+            elif refuge_costs[node] < inf:
+                modes[node] = "refuge"
+            else:
+                modes[node] = "isolated"
+
+        return exit_costs, refuge_costs, modes, max(iter1, iter2)
 
     def route(self, start: NodeKey) -> GradientRoute:
         if start not in self.nodes:

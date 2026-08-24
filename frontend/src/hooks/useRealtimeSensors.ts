@@ -71,6 +71,7 @@ export function useRealtimeSensors(selectedFloor?: number | null, search?: strin
     
     let socket: WebSocket | null = null;
     let reconnectTimeout: number | null = null;
+    let fallbackRefreshInterval: number | null = null;
 
     function connect() {
       setWsStatus('connecting');
@@ -78,6 +79,9 @@ export function useRealtimeSensors(selectedFloor?: number | null, search?: strin
 
       socket.onopen = () => {
         setWsStatus('connected');
+        // A tick may have been missed while disconnected. Reconcile as soon as
+        // the realtime channel comes back before waiting for the next reading.
+        void refreshData();
       };
 
       socket.onmessage = (event) => {
@@ -101,6 +105,11 @@ export function useRealtimeSensors(selectedFloor?: number | null, search?: strin
     }
 
     connect();
+    fallbackRefreshInterval = window.setInterval(() => {
+      if (!socket || socket.readyState !== WebSocket.OPEN) {
+        void refreshData();
+      }
+    }, 5000);
 
     return () => {
       if (socket) {
@@ -110,6 +119,9 @@ export function useRealtimeSensors(selectedFloor?: number | null, search?: strin
       }
       if (reconnectTimeout) {
         window.clearTimeout(reconnectTimeout);
+      }
+      if (fallbackRefreshInterval) {
+        window.clearInterval(fallbackRefreshInterval);
       }
     };
   }, [filters]);

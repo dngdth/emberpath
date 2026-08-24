@@ -15,6 +15,13 @@ export function formatVietnamDateTime(value: string) {
   });
 }
 
+export function formatVietnamTime(value: string) {
+  return parseApiDate(value).toLocaleTimeString('vi-VN', {
+    timeZone: 'Asia/Ho_Chi_Minh',
+    hour12: false,
+  });
+}
+
 export function formatVietnamDate(value: string) {
   return parseApiDate(value).toLocaleDateString('vi-VN', {
     timeZone: 'Asia/Ho_Chi_Minh',

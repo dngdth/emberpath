@@ -169,38 +169,17 @@ export function DashboardPage() {
 
     let cancelled = false;
 
-    const activeDangerSensor = allSensors.find((s) => s.latest_status === 'danger');
-    const dangerObject = objects.find((obj) => obj.nodeStatus === 'danger');
+    floorsApi.findPath(primaryDangerFloorId, primaryDangerDeviceId)
+      .then((path) => {
+        if (!cancelled) setSafePath(path);
+      })
+      .catch(() => {
+        if (!cancelled) {
+          setSafePath(null);
+          setEvacuationActive(false);
+        }
+      });
 
-    const targetFloorId = activeDangerSensor?.floor_id ?? selectedFloor;
-    let targetStartId = activeDangerSensor?.device_id;
-
-    if (!targetStartId && dangerObject) {
-      targetStartId = dangerObject.id;
-    }
-
-    if (!targetStartId) {
-      const normalStart = objects.find((obj) => ['sensor', 'mq2', 'temp'].includes(obj.type))
-        || objects.find((obj) => ['exit', 'refuge', 'stairs'].includes(obj.type));
-      if (normalStart) {
-        targetStartId = normalStart.id;
-      }
-    }
-
-    if (targetStartId) {
-      floorsApi.findPath(targetFloorId, targetStartId)
-        .then((path) => {
-          if (!cancelled) {
-            setSafePath(path);
-            setEvacuationActive(true);
-          }
-        })
-        .catch(() => {
-          if (!cancelled) setSafePath(null);
-        });
-    } else {
-      setSafePath(null);
-    }
 
     return () => {
       cancelled = true;

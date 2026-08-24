@@ -1,6 +1,7 @@
 import { useState, useMemo, useEffect } from 'react';
 import { Search, RefreshCw, ArrowUpDown, ArrowUp, ArrowDown } from 'lucide-react';
 import { SensorDevice } from '../../types/sensor';
+import { formatVietnamTime } from '../../utils/dateTime';
 
 interface LiveSensorsTableProps {
   sensors: SensorDevice[];
@@ -275,7 +276,7 @@ export function LiveSensorsTable({
                       </span>
                     </td>
                     <td className="py-3 px-6 opacity-75 font-mono text-[11px]">
-                      {sensor.last_seen_at ? new Date(sensor.last_seen_at).toLocaleTimeString() : '--'}
+                      {sensor.last_seen_at ? formatVietnamTime(sensor.last_seen_at) : '--'}
                     </td>
                     <td className="py-3 px-6 text-center">
                       <button

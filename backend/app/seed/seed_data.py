@@ -22,21 +22,43 @@ def _extended_satellite_specs(building_id: int, floor_id: int) -> list[tuple]:
     ]
 
 
-def ensure_extended_satellite_devices(db: Session) -> None:
-    """Add Node 4-6 sensor channels to an existing B01 database once."""
+def _physical_sensor_specs(building_id: int, floor_id: int) -> list[tuple]:
+    """Return every sensor channel that the ESP32 master can publish."""
 
-    building = db.scalar(select(Building).where(Building.code == "B01"))
-    if not building:
-        return
+    return [
+        (building_id, floor_id, "Master Node", "temp-master", "Temp Master", "temp", 50, 26, "C"),
+        (building_id, floor_id, "Master Node", "mq2-master", "MQ2 Master", "mq2", 600, 0, "raw"),
+        *[
+            (building_id, floor_id, f"Satellite {node_id}", f"temp-sat-{node_id}", f"Temp Sat {node_id}", "temp", 50, 26, "C")
+            for node_id in range(1, 4)
+        ],
+        *[
+            (building_id, floor_id, f"Satellite {node_id}", f"mq2-sat-{node_id}", f"MQ2 Sat {node_id}", "mq2", 600, 0, "raw")
+            for node_id in range(1, 4)
+        ],
+        *_extended_satellite_specs(building_id, floor_id),
+    ]
 
-    floor = db.scalar(
-        select(Floor)
-        .where(Floor.building_id == building.id)
-        .order_by(Floor.order_index.asc(), Floor.id.asc())
-    )
-    if not floor:
-        return
 
+_PHYSICAL_SENSOR_BUILDING_CODES = ("B01", "GRADIENT-NEW")
+
+_GRADIENT_NEW_LEGACY_SENSOR_IDS = {
+    "sensor-022000bd-7fd1-4100-b5c7-97d453a6b42d": "temp-master",
+    "sensor-6786b3aa-968c-4c47-9a3b-77c39d51e0bd": "temp-sat-1",
+    "sensor-7bed99ec-01ed-45ff-a2e0-5a65b4beb13c": "temp-sat-2",
+    "sensor-3a27269a-692d-4de6-b185-e1a4b7ac43f0": "temp-sat-3",
+    "sensor-16c4c082-ca6a-466b-a0f5-fdf863cf35a5": "temp-sat-4",
+    "sensor-821a8648-5e80-4723-aeda-756d9df347ef": "temp-sat-5",
+    "sensor-c3f34123-f341-471b-89ab-2c8d2de36c0b": "temp-sat-6",
+}
+
+_PHYSICAL_SENSOR_NODE_NAMES = {
+    "temp-master": "Node Master",
+    **{f"temp-sat-{node_id}": f"Satellite {node_id}" for node_id in range(1, 7)},
+}
+
+
+def _ensure_building_sensor_devices(db: Session, building: Building, floor: Floor) -> bool:
     existing_device_ids = set(
         db.scalars(
             select(SensorDevice.device_id)
@@ -44,7 +66,7 @@ def ensure_extended_satellite_devices(db: Session) -> None:
     )
     now = datetime.utcnow()
     added = False
-    for building_id, floor_id, room_name, device_id, name, sensor_type, threshold, latest_value, unit in _extended_satellite_specs(building.id, floor.id):
+    for building_id, floor_id, room_name, device_id, name, sensor_type, threshold, latest_value, unit in _physical_sensor_specs(building.id, floor.id):
         if device_id in existing_device_ids:
             continue
         status = evaluate_sensor_status(sensor_type, latest_value, threshold)
@@ -72,9 +94,88 @@ def ensure_extended_satellite_devices(db: Session) -> None:
         ))
         existing_device_ids.add(device_id)
         added = True
+    return added
 
-    if added:
+
+def _repair_gradient_new_plan_sensor_ids(db: Session, building: Building) -> bool:
+    """Link legacy UUID sensor nodes to the ESP32 device IDs they represent."""
+
+    changed = False
+    plans = db.scalars(
+        select(FloorPlan).where(FloorPlan.building_id == building.id)
+    ).all()
+    for plan in plans:
+        try:
+            objects = json.loads(plan.canvas_json or "[]")
+        except (TypeError, ValueError):
+            continue
+
+        plan_changed = False
+        for obj in objects:
+            legacy_id = str(obj.get("id", ""))
+            physical_id = _GRADIENT_NEW_LEGACY_SENSOR_IDS.get(legacy_id)
+            if physical_id:
+                obj["id"] = physical_id
+                obj["name"] = _PHYSICAL_SENSOR_NODE_NAMES[physical_id]
+                plan_changed = True
+
+            for endpoint_key in ("fromNodeId", "toNodeId"):
+                endpoint_id = obj.get(endpoint_key)
+                physical_endpoint_id = _GRADIENT_NEW_LEGACY_SENSOR_IDS.get(endpoint_id)
+                if physical_endpoint_id:
+                    obj[endpoint_key] = physical_endpoint_id
+                    plan_changed = True
+
+        if plan_changed:
+            plan.canvas_json = json.dumps(objects)
+            plan.version += 1
+            changed = True
+
+    plan_objects = db.scalars(
+        select(PlanObject).where(PlanObject.building_id == building.id)
+    ).all()
+    for plan_object in plan_objects:
+        physical_id = _GRADIENT_NEW_LEGACY_SENSOR_IDS.get(plan_object.object_id)
+        if not physical_id:
+            continue
+        plan_object.object_id = physical_id
+        plan_object.name = _PHYSICAL_SENSOR_NODE_NAMES[physical_id]
+        changed = True
+
+    return changed
+
+
+def ensure_physical_sensor_devices(db: Session) -> None:
+    """Reconcile ESP32 channels and plan IDs in physical-device demos.
+
+    Older databases can contain only some channels, while an interrupted
+    GRADIENT-NEW seed can contain its floors and plan but no sensor devices.
+    """
+
+    changed = False
+    for building_code in _PHYSICAL_SENSOR_BUILDING_CODES:
+        building = db.scalar(select(Building).where(Building.code == building_code))
+        if not building:
+            continue
+
+        floor = db.scalar(
+            select(Floor)
+            .where(Floor.building_id == building.id)
+            .order_by(Floor.order_index.asc(), Floor.id.asc())
+        )
+        if floor:
+            changed = _ensure_building_sensor_devices(db, building, floor) or changed
+        if building_code == "GRADIENT-NEW":
+            changed = _repair_gradient_new_plan_sensor_ids(db, building) or changed
+
+    if changed:
         db.commit()
+
+
+def ensure_extended_satellite_devices(db: Session) -> None:
+    """Backward-compatible alias for the original startup migration name."""
+
+    ensure_physical_sensor_devices(db)
 
 
 def make_obj(object_id: str, type_: str, x: float, y: float, **kwargs):
@@ -398,20 +499,12 @@ def _seed_gradient_new(db: Session) -> None:
     gd_new_floor = db.scalar(
         select(Floor).where(Floor.building_id == building.id).order_by(Floor.order_index)
     )
-    gd_new_specs = [
-        ("Node Master", "temp-master", "Temp Master",   "temp", 50,  26.0, "C"),
-        ("Node Master", "mq2-master",  "MQ2 Master",    "mq2",  600, 0.0,  "raw"),
-        ("Vệ tinh 1",  "temp-sat-1",  "Temp Vệ tinh 1","temp", 50,  26.0, "C"),
-        ("Vệ tinh 1",  "mq2-sat-1",   "MQ2 Vệ tinh 1", "mq2",  600, 0.0,  "raw"),
-        ("Vệ tinh 2",  "temp-sat-2",  "Temp Vệ tinh 2","temp", 50,  26.0, "C"),
-        ("Vệ tinh 2",  "mq2-sat-2",   "MQ2 Vệ tinh 2", "mq2",  600, 0.0,  "raw"),
-        ("Vệ tinh 3",  "temp-sat-3",  "Temp Vệ tinh 3","temp", 50,  26.0, "C"),
-        ("Vệ tinh 3",  "mq2-sat-3",   "MQ2 Vệ tinh 3", "mq2",  600, 0.0,  "raw"),
-        ("Vệ tinh 4",  "temp-sat-4",  "Temp Vệ tinh 4","temp", 50,  26.0, "C"),
-        ("Vệ tinh 4",  "mq2-sat-4",   "MQ2 Vệ tinh 4", "mq2",  600, 0.0,  "raw"),
-        ("Vệ tinh 5",  "temp-sat-5",  "Temp Vệ tinh 5","temp", 50,  26.0, "C"),
-        ("Vệ tinh 5",  "mq2-sat-5",   "MQ2 Vệ tinh 5", "mq2",  600, 0.0,  "raw"),
-    ]
+    if gd_new_floor:
+        gd_new_specs = [
+            spec[2:] for spec in _physical_sensor_specs(building.id, gd_new_floor.id)
+        ]
+    else:
+        gd_new_specs = []
     now = datetime.utcnow()
     for room_name, device_id, name, sensor_type, threshold, latest_value, unit in gd_new_specs:
         status = evaluate_sensor_status(sensor_type, latest_value, threshold)
@@ -595,17 +688,7 @@ def seed_database(db: Session) -> None:
         ])
 
     # Chi giu lai sensor that dang chay tu ESP32
-    device_specs = [
-        (building_a.id, floor1.id, "Master Node", "temp-master", "Temp Master", "temp", 50, 26, "C"),
-        (building_a.id, floor1.id, "Master Node", "mq2-master", "MQ2 Master", "mq2", 600, 0, "raw"),
-        (building_a.id, floor1.id, "Satellite 1", "temp-sat-1", "Temp Sat 1", "temp", 50, 26, "C"),
-        (building_a.id, floor1.id, "Satellite 1", "mq2-sat-1", "MQ2 Sat 1", "mq2", 600, 0, "raw"),
-        (building_a.id, floor1.id, "Satellite 2", "temp-sat-2", "Temp Sat 2", "temp", 50, 26, "C"),
-        (building_a.id, floor1.id, "Satellite 2", "mq2-sat-2", "MQ2 Sat 2", "mq2", 600, 0, "raw"),
-        (building_a.id, floor1.id, "Satellite 3", "temp-sat-3", "Temp Sat 3", "temp", 50, 26, "C"),
-        (building_a.id, floor1.id, "Satellite 3", "mq2-sat-3", "MQ2 Sat 3", "mq2", 600, 0, "raw"),
-        *_extended_satellite_specs(building_a.id, floor1.id),
-    ]
+    device_specs = _physical_sensor_specs(building_a.id, floor1.id)
     now = datetime.utcnow()
     for building_id, floor_id, room_name, device_id, name, sensor_type, threshold, latest_value, unit in device_specs:
         status = evaluate_sensor_status(sensor_type, latest_value, threshold)

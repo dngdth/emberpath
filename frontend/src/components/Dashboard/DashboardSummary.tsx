@@ -1,5 +1,6 @@
 import { AlertTriangle, Flame, ShieldCheck, Thermometer } from 'lucide-react';
 import { DashboardSummary } from '../../types/sensor';
+import { formatVietnamDateTime } from '../../utils/dateTime';
 
 const items = (summary: DashboardSummary | null) => [
   { label: 'Tổng số MQ2', value: summary?.total_mq2 ?? '--', icon: Flame },
@@ -29,7 +30,7 @@ export function DashboardSummaryCards({ summary }: { summary: DashboardSummary |
             <div className="text-3xl font-bold text-[#a5261f]">{item.value}</div>
 
             <p className="mt-3 text-xs text-[#9a6d5d]">
-              Cập nhật gần nhất: {summary?.latest_updated_at ? new Date(summary.latest_updated_at).toLocaleString() : '--'}
+              Cập nhật gần nhất: {summary?.latest_updated_at ? formatVietnamDateTime(summary.latest_updated_at) : '--'}
             </p>
           </div>
         );

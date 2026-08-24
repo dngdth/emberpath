@@ -2,6 +2,7 @@ import { useMemo } from 'react';
 import { FloorPlanObject } from '../../types/editor';
 import { SensorDevice } from '../../types/sensor';
 import { Shield, ShieldAlert, AlertTriangle, Activity } from 'lucide-react';
+import { formatVietnamTime } from '../../utils/dateTime';
 
 interface MonitorInfoSectionProps {
   selectedObject: FloorPlanObject | null;
@@ -148,7 +149,7 @@ export function MonitorInfoSection({
             {live?.last_seen_at && (
               <div className="flex justify-between text-[11px] opacity-70">
                 <span>Cập nhật cuối:</span>
-                <span className="font-mono">{new Date(live.last_seen_at).toLocaleTimeString()}</span>
+                <span className="font-mono">{formatVietnamTime(live.last_seen_at)}</span>
               </div>
             )}
           </div>

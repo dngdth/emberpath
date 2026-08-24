@@ -850,9 +850,9 @@
             "shapeType": "rect"
           },
           {
-            "id": "sensor-c3f34123-f341-471b-89ab-2c8d2de36c0b",
+            "id": "temp-sat-6",
             "type": "sensor",
-            "name": "Cảm biến",
+            "name": "Vệ tinh 6",
             "x": 696.0,
             "y": 864.0,
             "width": 36.0,
@@ -912,7 +912,7 @@
             "locked": false,
             "visible": true,
             "fromNodeId": "temp-sat-5",
-            "toNodeId": "sensor-c3f34123-f341-471b-89ab-2c8d2de36c0b",
+            "toNodeId": "temp-sat-6",
             "shapeType": "polygon",
             "points": [
               0.0,
@@ -937,7 +937,7 @@
             "fontSize": 14,
             "locked": false,
             "visible": true,
-            "fromNodeId": "sensor-c3f34123-f341-471b-89ab-2c8d2de36c0b",
+            "fromNodeId": "temp-sat-6",
             "shapeType": "polygon",
             "points": [
               0.0,
@@ -1089,7 +1089,7 @@
             "locked": false,
             "visible": true,
             "fromNodeId": "temp-sat-3",
-            "toNodeId": "sensor-c3f34123-f341-471b-89ab-2c8d2de36c0b",
+            "toNodeId": "temp-sat-6",
             "shapeType": "polygon",
             "points": [
               0.0,

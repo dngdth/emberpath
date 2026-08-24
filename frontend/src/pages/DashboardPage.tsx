@@ -175,7 +175,10 @@ export function DashboardPage() {
         if (!cancelled) setSafePath(path);
       })
       .catch(() => {
-        if (!cancelled) setSafePath(null);
+        if (!cancelled) {
+          setSafePath(null);
+          setEvacuationActive(false);
+        }
       });
 
     return () => {

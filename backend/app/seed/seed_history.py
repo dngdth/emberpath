@@ -30,24 +30,30 @@ def seed_history(db: Optional[Session] = None):
     try:
         now = datetime.utcnow()
         
-        # 1. Check if Gradient Demo / New Towers exist and seed devices for drawn plan objects
-        gradient_buildings = db.query(Building).filter(Building.code.like("GRADIENT-%")).all()
-        for g_bldg in gradient_buildings:
-            print(f"Found building {g_bldg.name} ({g_bldg.code}). Seeding devices from its plan objects...")
+        # 1. Sync SensorDevice records for ALL buildings using PlanObject as Single Source of Truth
+        all_buildings = db.query(Building).all()
+        for bldg in all_buildings:
             plan_objects = db.query(PlanObject).filter(
-                PlanObject.building_id == g_bldg.id,
+                PlanObject.building_id == bldg.id,
                 PlanObject.type.in_(["sensor", "mq2", "temp"])
             ).all()
             
-            devices_added = 0
+            valid_device_ids = set()
             for p in plan_objects:
                 clean_name = p.name or p.object_id
                 
+                # Check if p.object_id is already a full device_id (e.g. temp-master) or prefix it
+                temp_id = p.object_id if p.object_id.startswith("temp-") else f"temp-{p.object_id}"
+                mq2_id = p.object_id if p.object_id.startswith("mq2-") else f"mq2-{p.object_id}"
+                
+                valid_device_ids.add(temp_id)
+                valid_device_ids.add(mq2_id)
+                
                 # temp device
-                temp_id = f"temp-{p.object_id}"
-                if not db.query(SensorDevice).filter(SensorDevice.device_id == temp_id, SensorDevice.building_id == g_bldg.id).first():
-                    db.add(SensorDevice(
-                        building_id=g_bldg.id,
+                temp_dev = db.query(SensorDevice).filter(SensorDevice.device_id == temp_id).first()
+                if not temp_dev:
+                    temp_dev = SensorDevice(
+                        building_id=bldg.id,
                         floor_id=p.floor_id,
                         room_name=clean_name,
                         device_id=temp_id,
@@ -58,14 +64,19 @@ def seed_history(db: Optional[Session] = None):
                         latest_status="safe",
                         unit="C",
                         last_seen_at=now
-                    ))
-                    devices_added += 1
+                    )
+                    db.add(temp_dev)
+                else:
+                    temp_dev.building_id = bldg.id
+                    temp_dev.floor_id = p.floor_id
+                    temp_dev.room_name = clean_name
+                    temp_dev.name = clean_name
                 
                 # mq2 device
-                mq2_id = f"mq2-{p.object_id}"
-                if not db.query(SensorDevice).filter(SensorDevice.device_id == mq2_id, SensorDevice.building_id == g_bldg.id).first():
-                    db.add(SensorDevice(
-                        building_id=g_bldg.id,
+                mq2_dev = db.query(SensorDevice).filter(SensorDevice.device_id == mq2_id).first()
+                if not mq2_dev:
+                    mq2_dev = SensorDevice(
+                        building_id=bldg.id,
                         floor_id=p.floor_id,
                         room_name=clean_name,
                         device_id=mq2_id,
@@ -76,13 +87,17 @@ def seed_history(db: Optional[Session] = None):
                         latest_status="safe",
                         unit="ppm",
                         last_seen_at=now
-                    ))
-                    devices_added += 1
-            
-            db.commit()
-            print(f"Added {devices_added} new SensorDevice records for {g_bldg.name}!")
+                    )
+                    db.add(mq2_dev)
+                else:
+                    mq2_dev.building_id = bldg.id
+                    mq2_dev.floor_id = p.floor_id
+                    mq2_dev.room_name = clean_name
+                    mq2_dev.name = clean_name
 
-        # 2. Get all devices in database to seed history
+            db.commit()
+
+        # 2. Get all valid devices in database to seed history
         devices = db.query(SensorDevice).all()
         if not devices:
             print("No sensor devices found. Please seed the database first.")
@@ -172,8 +187,9 @@ def seed_history(db: Optional[Session] = None):
                 val = round(val, 1) if device.sensor_type == 'temp' else int(val)
                 status = evaluate_sensor_status(device.sensor_type, val, device.threshold)
 
-                # CHỈ GHI NHẬN KHI CÓ DẤU HIỆU CHÁY / DANGER
-                should_log = (status == 'danger')
+                # Ghi nhận log khi có sự cố Danger HOẶC nhịp tim định kỳ (10 phút / lần)
+                is_heartbeat = (step % 20 == 0)
+                should_log = (status == 'danger') or is_heartbeat
 
                 if should_log:
                     db.add(SensorReading(

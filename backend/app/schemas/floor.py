@@ -62,6 +62,9 @@ class SafePathNodeResponse(BaseModel):
     node_id: str
     node_name: str | None = None
     cost: float
+    exit_cost: float | None = None
+    refuge_cost: float | None = None
+    active_mode: str | None = None
 
 
 class SafePathSegmentResponse(BaseModel):

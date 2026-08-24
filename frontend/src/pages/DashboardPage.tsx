@@ -160,15 +160,14 @@ export function DashboardPage() {
 
   // A live safe/danger transition immediately activates or recalculates the
   // building-wide guidance field. Stale requests cannot overwrite a newer route.
+  // Synchronize guidance field automatically:
+  // Single Source of Truth = FloorPlan objects (Quản lý sơ đồ).
+  // When a danger node exists (live hardware sensor OR canvas nodeStatus == "danger"),
+  // compute guidance starting from the danger node. Otherwise, compute default exit guidance.
   useEffect(() => {
-    if (!dangerStateKey || primaryDangerFloorId === null || !primaryDangerDeviceId) {
-      setEvacuationActive(false);
-      setSafePath(null);
-      return;
-    }
+    if (!selectedFloor || objects.length === 0) return;
 
     let cancelled = false;
-    setEvacuationActive(true);
 
     floorsApi.findPath(primaryDangerFloorId, primaryDangerDeviceId)
       .then((path) => {
@@ -181,10 +180,11 @@ export function DashboardPage() {
         }
       });
 
+
     return () => {
       cancelled = true;
     };
-  }, [dangerStateKey, primaryDangerFloorId, primaryDangerDeviceId]);
+  }, [selectedFloor, objects, allSensors, dangerStateKey]);
 
   // Handle pathfinding
   async function handleToggleEvacuation() {

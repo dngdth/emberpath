@@ -1,4 +1,4 @@
-export type ObjectType = 'floor_base' | 'room' | 'door' | 'exit' | 'stairs' | 'elevator' | 'wall' | 'mq2' | 'temp' | 'led' | 'label' | 'connector' | 'sensor' | 'led_wire' | 'image';
+export type ObjectType = 'floor_base' | 'room' | 'door' | 'exit' | 'refuge' | 'stairs' | 'elevator' | 'wall' | 'mq2' | 'temp' | 'led' | 'label' | 'connector' | 'sensor' | 'led_wire' | 'image';
 
 export interface FloorPlanObject {
   id: string;
@@ -22,6 +22,7 @@ export interface FloorPlanObject {
   points?: number[];
   src?: string;
   opacity?: number;
+  smoke_threshold?: number;
 }
 
 export interface FloorItem {
@@ -47,6 +48,9 @@ export interface SafePathNode {
   node_id: string;
   node_name?: string;
   cost: number;
+  exit_cost?: number;
+  refuge_cost?: number;
+  active_mode?: 'exit' | 'refuge' | 'isolated';
 }
 
 export interface SafePathSegment {
@@ -63,7 +67,7 @@ export interface SafePathSegment {
 
 export interface SafePathResult {
   algorithm: 'gradient_field';
-  mode: 'exit' | 'fallback' | 'mixed' | 'target';
+  mode: 'exit' | 'refuge' | 'fallback' | 'mixed' | 'target';
   nodes: SafePathNode[];
   segments: SafePathSegment[];
   hazard_nodes: SafePathNode[];

@@ -10,7 +10,7 @@
 
 class MeshNetwork {
 public:
-    MeshNetwork(uint8_t satelliteId, RoutingTable& routingTable);
+    MeshNetwork(uint8_t satelliteId, RoutingTable* routingTable = nullptr);
     bool init();
     void sendSensorData(float temp, int gas, bool emergency);
     void rebroadcastRouteUpdate();
@@ -27,7 +27,7 @@ public:
 
 private:
     uint8_t m_satelliteId;
-    RoutingTable& m_routingTable;
+    RoutingTable* m_routingTable;
     uint8_t m_myMac[6];
     uint8_t m_broadcastMac[6];
 

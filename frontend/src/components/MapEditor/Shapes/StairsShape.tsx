@@ -20,8 +20,9 @@ export const StairsShape: React.FC<StairsShapeProps> = React.memo(({
 }) => {
   const width = object.width || 80;
   const height = object.height || 80;
-  const stairStrokeColor = active ? '#10b981' : selected ? '#3b82f6' : '#475569';
-  const fill = object.color || '#cbd5e1';
+  const isDanger = object.nodeStatus === 'danger';
+  const stairStrokeColor = isDanger ? '#ef4444' : active ? '#10b981' : selected ? '#3b82f6' : '#475569';
+  const fill = isDanger ? '#fca5a5' : object.color || '#cbd5e1';
 
   return (
     <Group {...commonProps}>
@@ -30,11 +31,11 @@ export const StairsShape: React.FC<StairsShapeProps> = React.memo(({
         height={height}
         fill={fill}
         stroke={stairStrokeColor}
-        strokeWidth={1.5}
+        strokeWidth={isDanger ? 2.5 : 1.5}
         cornerRadius={8}
-        shadowColor={active ? '#10b981' : undefined}
-        shadowBlur={active ? 16 : 0}
-        shadowOpacity={active ? 0.9 : 0}
+        shadowColor={isDanger ? '#ef4444' : active ? '#10b981' : undefined}
+        shadowBlur={isDanger ? 16 : active ? 16 : 0}
+        shadowOpacity={isDanger ? 0.9 : active ? 0.9 : 0}
       />
       <StairsSymbol width={width} height={height} strokeColor={stairStrokeColor} strokeWidth={1.5} isDashed={false} />
       {object.target_floor_id && (

@@ -47,6 +47,28 @@ class GradientFieldRouterTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "No LED-wire path"):
             router.route("start")
 
+    def test_dual_tier_routing_failover_to_refuge(self):
+        edges = [
+            GradientEdge("start", "corridor"),
+            GradientEdge("corridor", "fire"),
+            GradientEdge("fire", "exit"),
+            GradientEdge("corridor", "refuge"),
+        ]
+        router = GradientFieldRouter(
+            nodes={"start", "corridor", "fire", "exit", "refuge"},
+            edges=edges,
+            exits={"exit"},
+            blocked={"fire"},
+            refuge_nodes={"refuge"},
+        )
+        exit_costs, refuge_costs, modes, _ = router.converge_dual()
+
+        self.assertEqual(modes["start"], "refuge")
+        self.assertEqual(modes["corridor"], "refuge")
+        self.assertEqual(modes["refuge"], "refuge")
+        self.assertEqual(refuge_costs["start"], 2.0)
+        self.assertEqual(refuge_costs["refuge"], 0.0)
+
 
 class FloorPlanTopologyTests(unittest.TestCase):
     def setUp(self):

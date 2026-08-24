@@ -13,6 +13,7 @@ import {
   LayoutGrid,
   Image as ImageIcon,
   Upload,
+  ShieldCheck,
 } from 'lucide-react';
 import { tokenLibrary } from '../../data/initialMockData';
 import { useThemeStore } from '../../store/themeStore';
@@ -28,6 +29,8 @@ function getIcon(type: string) {
       return <PenTool size={size} />;
     case 'exit':
       return <LogOut size={size} />;
+    case 'refuge':
+      return <ShieldCheck size={size} />;
     case 'stairs':
       return <TrendingUp size={size} />;
     case 'elevator':
@@ -51,6 +54,7 @@ function getDragImageOffset(type: string): { x: number; y: number } {
     case 'floor_base-pen':
       return { x: 60, y: 40 };
     case 'exit':
+    case 'refuge':
       return { x: 40, y: 20 };
     case 'stairs':
     case 'elevator':
@@ -86,6 +90,12 @@ function getIconStyles(type: string, isActive: boolean, isDark: boolean) {
       text: 'text-emerald-600',
       darkBg: 'bg-emerald-950/40',
       darkText: 'text-emerald-400'
+    },
+    refuge: {
+      bg: 'bg-purple-50',
+      text: 'text-purple-600',
+      darkBg: 'bg-purple-950/40',
+      darkText: 'text-purple-400'
     },
     stairs: {
       bg: 'bg-amber-50',
